@@ -271,7 +271,6 @@ namespace PocketArcade
             PlayerPrefs.DeleteKey(KlSaveKey);
             PlayerPrefs.Save();
             freeHint.interactable=undoButton.interactable=gamePauseButton.interactable=false;
-            PlayGameSound(won ? "won" : "lost");
             Finish($"{(won ? "Victory" : "No moves left")}   {score}",won);
         }
     }

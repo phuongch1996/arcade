@@ -27,13 +27,6 @@ namespace PocketArcade
 
         private string GameCategory => Array.Find(Catalog, entry => entry.Id == current).Category;
         private Color GameTheme => CategoryTheme(GameCategory);
-        private Color GamePageColor => Color.Lerp(PageColor, GameCategory switch
-        {
-            "Arcade" => new Color32(112, 49, 103, 255),
-            "Memory" => new Color32(120, 63, 66, 255),
-            "Table" => new Color32(104, 53, 76, 255),
-            _ => new Color32(90, 51, 105, 255)
-        }, .82f);
 
         private void ApplyGloss(Image face, Color color)
         {
@@ -69,7 +62,8 @@ namespace PocketArcade
         {
             var surround = Element(name + " surround", parent);
             Size(surround, width, height);
-            var rim = CasualFrame(surround, Color.Lerp(GamePageColor, Coral, .58f));
+            var rim = CasualFrame(surround, ActivePalette.Edge);
+            BindTheme(rim, ThemePart.Edge);
             rim.rectTransform.offsetMin = -Vector2.one * 7;
             rim.rectTransform.offsetMax = Vector2.one * 7;
 
@@ -184,7 +178,8 @@ namespace PocketArcade
 
             if (action != null) button.onClick.AddListener(() =>
             {
-                if (!beatPlaying) PlayGameSound("click", .35f);
+                if (!beatPlaying && (!inGame || kind is not (ButtonKind.Tile or ButtonKind.Piece)))
+                    PlayGameSound("click", .35f);
                 if (glossyControl && !beatPlaying) PlayScaleFeedback(face.rectTransform, .94f, .12f);
                 action();
             });

@@ -12,9 +12,9 @@ namespace PocketArcade
         private sealed class LevelPreset
         {
             public string label, record;
-            public int columns, rows, difficulty, count, initial, goal, content, players, startDice;
+            public int columns, rows, difficulty, count, initial, goal, content;
             public float seconds, speed;
-            public bool endless, challenge, local, second, aim, jump, crash, safe;
+            public bool endless, challenge, local, second, aim;
 
             public LevelPreset Copy() => (LevelPreset)MemberwiseClone();
         }
@@ -79,8 +79,9 @@ namespace PocketArcade
         {
             StopAllCoroutines();
             StopGameAudio();
-            StopMenuMusic();
+            captureBoard = null;
             current = game;
+            SetGameMusicLevel(game);
             inGame = true;
             ended = false;
             score = 0;
@@ -98,9 +99,9 @@ namespace PocketArcade
             SaveArrowProgress();
             SaveBubbleRound();
             SaveFreeRound();
-            SaveKlondikeRound();
-            SaveSlide();
-            SaveOrchard();
+            SaveKlondikeRound(); SaveSpiderRound();
+            SaveSlide(); SaveLiquid();
+            SaveOrchard(); SaveBoardRound();
             if (levelSets == null) LoadLevelSets();
             var list = levelSets[game];
             var wellHud = game == Game.FallDown && inGame && current == game && level != null
@@ -117,14 +118,29 @@ namespace PocketArcade
                 ShowOrchardOptions();
                 return;
             }
+            if (HasArcadeBoard(game))
+            {
+                ResetGamePage(game);
+                ShowArcadeOptions(game,list);
+                return;
+            }
             if (!HasLevelChoices(game))
             {
                 BeginLevel(game, 0, seedSource.Next());
                 return;
             }
             ResetGamePage(game);
+            if (game == Game.Pong) { ShowPongOptions(); return; }
+            if (game == Game.Minesweeper) { ShowMineOptions(); return; }
+            if (game == Game.Snake) { ShowSnakeOptions(list); return; }
+            if (game == Game.SlidingPuzzle) { ShowOrbOptions(); return; }
+            if (game == Game.Schulte) { ShowScanOptions(list); return; }
+            if (game == Game.Quick100) { ShowQuickOptions(); return; }
+            if (game == Game.MemoryKey) { ShowKeyOptions(); return; }
+            if (game == Game.MemoryCard) { ShowPairOptions(); return; }
+            if (game == Game.LiquidSort) { ShowLiquidOptions(); return; }
             if (game == Game.Klotski) { ShowSlideOptions(); return; }
-            if (game is Game.FreeCell or Game.Klondike)
+            if (game is Game.FreeCell or Game.Klondike or Game.Spider)
             {
                 ShowSolitaireOptions();
                 return;
@@ -160,11 +176,6 @@ namespace PocketArcade
                 return;
             }
             FadeIn(body);
-            if (list.Length == 1)
-            {
-                ShowModeOptions(game, 0);
-                return;
-            }
             var entry = Array.Find(Catalog, item => item.Id == game);
             status.text = entry.Title;
             var tint = GameTheme;
@@ -186,31 +197,17 @@ namespace PocketArcade
                 int index = i;
                 AddModeChoice(list[i].label, () => SelectPreset(index));
             }
-            if (game == Game.Pong)
-                AddModeChoice("Two players", () =>
-                {
-                    var local = list[0].Copy();
-                    local.local = true;
-                    local.label = "Two players";
-                    local.record = ".local";
-                    PlayConfiguredLevel(game, 0, seedSource.Next(), local);
-                });
-
             void AddModeChoice(string label, Action select)
             {
                 var row = Row(body, 72);
                 Button(row, label, select, tint, 27, ButtonKind.Choice, "UI/right_24");
             }
 
-            void SelectPreset(int index)
-            {
-                if (HasModeOptions(game, list[index])) ShowModeOptions(game, index);
-                else BeginLevel(game, index, seedSource.Next());
-            }
+            void SelectPreset(int index) => BeginLevel(game, index, seedSource.Next());
         }
 
         private bool HasLevelChoices(Game game) =>
-            levelSets[game].Length > 1 || HasModeOptions(game, levelSets[game][0]);
+            game is Game.SlidingPuzzle or Game.DotsAndBoxes or Game.TowerStack || levelSets[game].Length > 1;
 
         private void BeginLevel(Game game, int index, int seed) =>
             PlayConfiguredLevel(game, index, seed, levelSets[game][index]);
@@ -234,10 +231,20 @@ namespace PocketArcade
 
         private string LevelScoreKey()
         {
+            if (current == Game.Sudoku) return "time.Sudoku."+levelIndex;
+            if (current == Game.Minesweeper) return $"time.Minesweeper.{level.rows}.{level.count}.{(int)level.seconds}";
+            if (current == Game.Schulte) return ScanScoreKey(level.columns);
+            if (current == Game.Quick100) return $"time.Quick100.{level.challenge}.{level.goal}.{(int)level.seconds}";
+            if (current == Game.MemoryCard) return "score.MemoryCard.pairs";
+            if (current == Game.LiquidSort) return LiquidKey(levelIndex)+".best";
             if (current == Game.Klotski) return SlideKey(level)+".best";
             string key = "score." + current;
-            if (current is Game.SlidingPuzzle or Game.Bounce or Game.FallDown or Game.Storage or Game.Tetris
-                or Game.TowerStack or Game.Zuma) key += ".rules2";
+            if (current == Game.TowerStack) return key+".rules2";
+            if (current == Game.Snake) return SnakeRecord(levelIndex);
+            if (current == Game.SlidingPuzzle) return OrbScoreKey;
+            if (current == Game.Storage) return ShelfScoreKey(levelIndex);
+            if (current is Game.Bounce or Game.FallDown or Game.Tetris
+                or Game.Zuma) key += ".rules2";
             if (current == Game.Game2048) return level.columns == 4 ? key : key + "." + level.columns;
             if (current == Game.Rhythm) return key + ".cube." + levelBook.rhythmTracks[level.content].audio + ".chart." + rhythmDifficulty;
             if (current == Game.FreeCell && level.difficulty == 1) return key;

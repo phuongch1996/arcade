@@ -70,7 +70,7 @@ namespace PocketArcade
             if (ended || desertImpact >= 0 || desertY > .01f) return;
             retroRunning = true;
             desertVelocity = 10.1f;
-            PlayGameSound("whoosh",.45f);
+            PlayGameSound("slide_up",.45f);
         }
 
         private void TickDino()

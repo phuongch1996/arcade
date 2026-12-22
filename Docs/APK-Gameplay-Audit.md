@@ -13,7 +13,7 @@ Nguồn kiểm tra là `com.brainsoft.apps.offline.mini.games.apk` bên trong XA
 | 2048 | `GameModeType` có bảng 3–8, hai biến thể Hard, Time và Event. | Bảng thường 3–8, vuốt, ghép mỗi ô tối đa một lần mỗi lượt, điểm cao riêng theo kích thước. Các biến thể Hard, Time, Event và booster chưa có. |
 | Quick Math | `GameType.QUICK_MATH` và `question_time_quick_math=10`. | Cộng/trừ nhanh, 10 giây mỗi câu. Unity dùng phiên mười câu. |
 | Power Memo | `PowerMemoGenerator` tạo ma trận `boolean[][]`, có nhiều kích thước và độ khó. | Các ô mục tiêu sáng cùng lúc. Chạm đúng tập vị trí theo thứ tự bất kỳ để qua vòng. |
-| Schulte Table | `SchulteTableSize` liệt kê 3×3 đến 10×10. | Chọn kích thước 3–10, tìm số tăng dần và đo thời gian. |
+| Schulte Table | `SchulteTableSize` liệt kê 3×3 đến 10×10. | Thanh chọn trên TapTap chỉ có 3×3 đến 9×9. Bản Unity dùng 7 kích thước này, tính điểm theo thứ tự bấm và thời gian. |
 | Hard Math | `GameType.HARD_MATH` và `question_time_hard_math=30`. | Biểu thức nhiều bước, 30 giây mỗi câu. Unity dùng phiên mười câu. |
 | True / False | `TrueFalseGame` và `question_time_true_false=10`. | Chọn đúng hoặc sai cho phương trình, 10 giây mỗi câu. |
 | Math Balance | `BalanceGame` và `question_time_balance=10`. | So sánh hai vế bằng nhỏ hơn, bằng hoặc lớn hơn, 10 giây mỗi câu. |

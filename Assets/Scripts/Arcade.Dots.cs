@@ -21,11 +21,11 @@ namespace PocketArcade
             face.color = tint;
         }
 
-        private void DotActionStyle(Button button)
+        private void DotActionStyle(Button button, ThemePart part = ThemePart.Button)
         {
             DotTile(button.image,BeatCyan,1.6f);
             var shadow = button.image.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color32(10,98,148,255);
+            BindTheme(button.image, part);
             shadow.effectDistance = Vector2.down*5;
             var label = button.GetComponentInChildren<Text>();
             label.fontStyle = FontStyle.Normal;
@@ -63,10 +63,11 @@ namespace PocketArcade
                 difficulty.transform.parent.gameObject.SetActive(!local);
                 order.transform.parent.gameObject.SetActive(!local);
             }
-            cpu.onClick.AddListener(()=>Choose(false));
-            two.onClick.AddListener(()=>Choose(true));
+            cpu.onClick.AddListener(()=>{ PlayGameSound("click", .35f); Choose(false); });
+            two.onClick.AddListener(()=>{ PlayGameSound("click", .35f); Choose(true); });
             order.onClick.AddListener(()=>
             {
+                PlayGameSound("click", .35f);
                 second = !second;
                 SetButtonIcon(order,second ? "UI/checkbox_on_48" : "UI/checkbox_off_l_48");
             });
@@ -174,7 +175,7 @@ namespace PocketArcade
                     float hit = Mathf.Min(64,pitch*.5f);
                     var touch = Shape("Draw edge",Color.clear,horizontal?span:hit,horizontal?hit:span,pos.x,pos.y);
                     int at=i;
-                    BeatClick(touch.GetComponent<Image>(),()=>PlayDots(at));
+                    BeatClick(touch.GetComponent<Image>(),()=>PlayDots(at), clickSound:false);
                 }
                 else Shape("Dot",DotBlue,dot,dot,pos.x,pos.y,"Pocket/Stone");
             }

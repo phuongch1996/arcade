@@ -1,8 +1,8 @@
 # Chế độ và độ khó của Pocket Arcade
 
-Đối chiếu với APK 1089194 của `games.qkabi.offlinegames` phiên bản 2.23.0. Màn chọn được xác định qua dữ liệu mà các scene cấu hình truyền vào trò và qua mã khởi tạo thực tế. Bản Unity có 7 trò vào thẳng và 30 trò có lựa chọn.
+Đối chiếu với APK 1089194 của `games.qkabi.offlinegames` phiên bản 2.23.0. Màn chọn được xác định qua dữ liệu mà các scene cấu hình truyền vào trò và qua mã khởi tạo thực tế. Bản Unity có 6 trò với một cấu hình và 29 trò có nhiều cấu hình.
 
-## Vào thẳng
+## Một cấu hình
 
 | Trò | Cấu hình |
 | --- | --- |
@@ -11,10 +11,9 @@
 | Desert Dash | Chạy tính điểm, một chế độ. |
 | Orchard Drop | Ghép quả tính điểm, một chế độ. |
 | Element Clash | Kéo viên nguyên tố trên bàn 6 cột × 5 hàng để tạo chuỗi và gây sát thương. |
-| Lights and Loot | Bật tắt công tắc để nhận thưởng, chơi liên tục. |
 | Tower Stack | Xếp tháp tính điểm, một chế độ. |
 
-## Có lựa chọn
+## Nhiều cấu hình
 
 | Trò | Lựa chọn trong Unity |
 | --- | --- |
@@ -32,14 +31,14 @@
 | Klondike | Easy, Medium và Hard rút 1, 2 và 3 lá mỗi lượt. Tối đa ba lá mở, chỉ lá trên cùng được di chuyển. Thưởng tối đa ở 3, 4,5 và 6 phút, giảm dần về 0 ở 9, 13,5 và 18 phút. |
 | Number Slide | Kích thước 3 × 3 đến 9 × 9. Tính thời gian hoặc số nước. |
 | Liquid Sort | 6, 10 hoặc 15 ống, tương ứng 3, 4 hoặc 5 lớp mỗi ống. |
-| Ludo | Cấu hình người/máy từng ghế, số xúc xắc để vào bàn, cho phép nhảy qua quân, bắt quân và ô an toàn. |
+| Ludo (chỉ có trong APK) | Cấu hình người/máy từng ghế, số xúc xắc để vào bàn, cho phép nhảy qua quân, bắt quân và ô an toàn. |
 | Memory Pairs | 6 × 6, 8 × 8 hoặc 10 × 10, tính thời gian hoàn thành. |
 | Memory Keys | 4, 6 hoặc 8 phím. Chuỗi bắt đầu với bốn lượt sáng và dài thêm sau mỗi lượt đúng. |
 | Minesweeper | Bàn 13 cột. Normal dùng 13, 18 hoặc 23 hàng. Thử thách cho chỉnh hàng, mìn và thời gian. |
 | Paddle Duel | Ba mức máy, chọn bên hoặc chơi hai người. Trận kết thúc ở 5 điểm. |
-| Quick 100 | Normal 20, 100 hoặc 200 bóng. Thử thách tùy chỉnh 10–400 bóng và giới hạn thời gian. |
+| Quick 100 | Normal 20, 100 hoặc 200 bóng. Challenge 10–400 bóng, 00:00–10:00. Có thể bật gợi ý ở màn chọn hoặc khi tạm dừng. |
 | Schulte Table | Bảng từ 3 × 3 đến 9 × 9. |
-| Snake | Bàn 17 × 27, bước 0,300 s, 0,225 s hoặc 0,150 s. |
+| Snake | Bàn 17 × 27, nhịp đo trên giả lập TapTap khoảng 317, 233 hoặc 167 ms mỗi ô. |
 | Spider Solitaire | 1, 2 hoặc 4 chất tùy độ khó. |
 | Spin Stop | Normal tăng tốc và siết thời gian, Endless giữ tốc độ và thời gian. |
 | Stair Dash | Normal giảm thời gian cho từng bước, Endless giữ thời gian mỗi bước. |
@@ -51,4 +50,4 @@
 
 ## Phạm vi đối chiếu
 
-Thông số đã đọc từ các scene `*_config_overlay.tscn`, các script khởi tạo tương ứng và scene `difficulty_slider.tscn` trong APK. Kiểm kê REA `ev_f2525c52ec467b01d869d9a3926e1ef4b43c564660fe6462c5cc85ad5cf6f33c` xác nhận đúng gói APK. Các bảng, bài chia, biểu đồ nhịp và đối thủ vẫn dùng triển khai Unity. Quick 100 hiện đủ số bóng và Element Clash dùng luật ghép nguyên tố. Xem [kiểm tra gameplay](Gameplay-37.md) để biết các khác biệt còn lại. Tùy chọn ảnh trang trí bảng của Klotski và nội dung mở khóa TCG nằm ngoài các thay đổi này.
+Thông số đã đọc từ các scene `*_config_overlay.tscn`, các script khởi tạo tương ứng và scene `difficulty_slider.tscn` trong APK. Kiểm kê REA `ev_f2525c52ec467b01d869d9a3926e1ef4b43c564660fe6462c5cc85ad5cf6f33c` xác nhận đúng gói APK. Các bảng, bài chia, biểu đồ nhịp và đối thủ vẫn dùng triển khai Unity. Quick 100 hiện đủ số bóng và Element Clash dùng luật ghép nguyên tố. Xem [kiểm tra gameplay](Gameplay-35.md) để biết các khác biệt còn lại. Tùy chọn ảnh trang trí bảng của Klotski và nội dung mở khóa TCG nằm ngoài các thay đổi này.

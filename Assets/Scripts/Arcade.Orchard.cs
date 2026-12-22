@@ -237,7 +237,6 @@ namespace PocketArcade
                 orchardHud.gameObject.SetActive(false);
                 PlayerPrefs.DeleteKey(OrchardKey);
                 PlayerPrefs.Save();
-                PlayGameSound("lost");
                 Finish($"Score {score}",revive:ReviveOrchard);
                 return;
             }
@@ -299,7 +298,7 @@ namespace PocketArcade
             score+=points;
             orchardBest=Mathf.Max(orchardBest,score);
             RefreshOrchardScore();
-            PlayGameSound("pop",.85f);
+            PlayGameSound("pop", .85f, a.Kind == tier ? .7f : Mathf.Max(.6f, 1.25f - tier * .05f));
             OrchardBurst(pos,radius,points);
         }
 

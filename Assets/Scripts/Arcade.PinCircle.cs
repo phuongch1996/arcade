@@ -126,7 +126,7 @@ namespace PocketArcade
                 HighlightPinImpact();
                 return;
             }
-            PlayGameSound("fill");
+            PlayGameSound("pop");
             score++;
             UpdatePinScore();
         }

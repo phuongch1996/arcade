@@ -9,292 +9,269 @@ namespace PocketArcade
 {
     public sealed partial class Arcade
     {
-        private CellView[] retroCells;
         private int retroWidth, retroHeight;
-        private Vector2 retroUnit;
         private float retroClock;
         private bool retroRunning;
 
-        private void MakeRetro(int width, int height, float unit, Color color) =>
-            MakeRetro(width, height, new Vector2(unit, unit), color);
-
-        private void MakeRetro(int width, int height, Vector2 unit, Color color)
-        {
-            retroWidth = width;
-            retroHeight = height;
-            retroUnit = unit;
-            retroClock = 0;
-            retroRunning = false;
-            retroCells = null;
-            MakeActionField(height * unit.y, color, width * unit.x);
-        }
-
-        private Vector2 RetroPoint(float x, float y) =>
-            new((x - (retroWidth - 1) * .5f) * retroUnit.x, ((retroHeight - 1) * .5f - y) * retroUnit.y);
-
-        private RectTransform RetroShape(string name, Color color, float width, float height,
-            float x, float y, string artwork = null)
-        {
-            var position = RetroPoint(x, y);
-            return Shape(name, color, width * retroUnit.x, height * retroUnit.y, position.x, position.y, artwork);
-        }
-
-        private bool RetroPointer(out Vector2 position) => RetroPointer(Input.mousePosition, out position);
-
-        private bool RetroPointer(Vector2 screenPoint, out Vector2 position)
-        {
-            bool inside = RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                actionField, screenPoint, canvas.worldCamera, out Vector2 point) && actionField.rect.Contains(point);
-            position = new Vector2(point.x / retroUnit.x, -point.y / retroUnit.y) +
-                new Vector2((retroWidth - 1) * .5f, (retroHeight - 1) * .5f);
-            return inside;
-        }
-
-        private bool StepRetro(float interval)
-        {
-            retroClock += Time.unscaledDeltaTime;
-            if (retroClock < interval) return false;
-            retroClock -= interval;
-            return true;
-        }
-
-        private readonly List<int> snake = new();
-        private int snakeFood;
-        private Vector2Int snakeVector, snakeNext;
-
-        private void StartSnake()
-        {
-            MakeRetro(level.columns, level.rows, 35, new Color32(23, 60, 46, 255));
-            retroCells = MakeFieldCells(retroWidth, retroHeight, retroUnit.x, 0);
-            snake.Clear();
-            int head = retroHeight / 2 * retroWidth + retroWidth / 2;
-            snake.AddRange(new[] { head, head - 1, head - 2 });
-            snakeVector = snakeNext = Vector2Int.right;
-            SpawnSnakeFood();
-            actionField.gameObject.AddComponent<ArcadeSwipe>().Move = (_, x, y) => OrientSnake(x, y);
-            SetGameStatus("Swipe to begin");
-            DrawSnake();
-            tick = () =>
-            {
-                ReadDirections(OrientSnake);
-                if (retroRunning && StepRetro(level.speed)) AdvanceSnake();
-            };
-        }
-
-        private void OrientSnake(int dx, int dy)
-        {
-            if (ended) return;
-            var next = new Vector2Int(dx, dy);
-            if (next == -snakeVector) return;
-            snakeNext = next;
-            retroRunning = true;
-        }
-
-        private void SpawnSnakeFood()
-        {
-            var free = Enumerable.Range(0, retroWidth * retroHeight).Where(at => !snake.Contains(at)).ToArray();
-            if (free.Length == 0) Finish("Board filled");
-            else snakeFood = free[random.Next(free.Length)];
-        }
-
-        private void AdvanceSnake()
-        {
-            snakeVector = snakeNext;
-            int at = Neighbor(snake[0], retroWidth, retroHeight, snakeVector.x, snakeVector.y);
-            bool grow = at == snakeFood;
-            if (at < 0 || snake.Take(snake.Count - (grow ? 0 : 1)).Contains(at))
-            {
-                Finish($"Run ended. {score} eaten", revive: ReviveSnake);
-                return;
-            }
-            if (!grow) snake.RemoveAt(snake.Count - 1);
-            snake.Insert(0, at);
-            if (grow) { score++; PlayGameSound("crunch"); SpawnSnakeFood(); }
-            DrawSnake();
-            if (!ended) SetGameStatus($"Food eaten {score}");
-        }
-
-        private void ReviveSnake()
-        {
-            snake.Clear();
-            int head = retroHeight / 2 * retroWidth + retroWidth / 2;
-            snake.AddRange(new[] { head, head - 1, head - 2 });
-            snakeVector = snakeNext = Vector2Int.right;
-            if (snake.Contains(snakeFood)) SpawnSnakeFood();
-            retroRunning = false;
-            retroClock = 0;
-            SetGameStatus("Swipe to continue");
-            DrawSnake();
-        }
-
-        private void DrawSnake()
-        {
-            for (int i = 0; i < retroCells.Length; i++)
-            {
-                int position = snake.IndexOf(i);
-                string key = null;
-                float angle = 0;
-                Color color = Accent;
-                if (position == 0)
-                {
-                    key = "Pieces/SnakeHead";
-                    angle = GridAngle(snakeVector.x, snakeVector.y);
-                }
-                else if (position > 0)
-                {
-                    int next = snake[position - 1], dx = next % retroWidth - i % retroWidth,
-                        dy = next / retroWidth - i / retroWidth;
-                    key = position == snake.Count - 1 ? "Pieces/SnakeTail" : "Pieces/SnakeStraight";
-                    angle = GridAngle(dx, dy);
-                    if (position + 1 < snake.Count)
-                    {
-                        int other = snake[position + 1];
-                        int ox = other % retroWidth - i % retroWidth, oy = other / retroWidth - i / retroWidth;
-                        if (dx != 0 && oy != 0 || dy != 0 && ox != 0)
-                        {
-                            int horizontal = dx + ox, vertical = dy + oy;
-                            key = horizontal == vertical ? "Pieces/SnakeLeft" : "Pieces/SnakeRight";
-                            angle = horizontal > 0 ? 180 : 0;
-                        }
-                    }
-                }
-                else if (!ended && i == snakeFood) { key = "Pieces/SnakeFruit"; color = Gold; }
-                Paint(retroCells[i], Color.clear);
-                var cell = retroCells[i];
-                PaintIcon(cell, key, color, angle);
-                if (cell.Icon != null)
-                {
-                    cell.Icon.rectTransform.offsetMin = Vector2.zero;
-                    cell.Icon.rectTransform.offsetMax = Vector2.zero;
-                }
-            }
-        }
-
-        private static float GridAngle(int x, int y) => x == 1 ? 0 : x == -1 ? 180 : y == -1 ? 90 : -90;
-
+        private static readonly Color PongPink = new Color32(232,100,158,255);
+        private static readonly Color PongGold = new Color32(255,205,16,255);
+        private static readonly Color PongAqua = new Color32(43,174,192,255);
+        private const float PongHeight=640, PongHalf=52, PongRadius=17, PongEdge=13;
+        private float pongWidth, pongPlayer, pongCpu;
         private Vector2 pongBall, pongVelocity;
-        private float pongPlayer, pongCpu;
-        private int pongRival;
-        private RectTransform pongLeft, pongRight, pongGraphic;
+        private int pongLeftPoints, pongRightPoints;
+        private RectTransform pongCourt, pongMenu, pongLeft, pongRight, pongGraphic;
+        private Text pongLeftText, pongRightText;
         private bool PongHumanRight => !level.local && level.second;
+
+        private void BuildPongCourt(bool preview)
+        {
+            body.gameObject.SetActive(false);
+            controls.gameObject.SetActive(false);
+            if(!preview) gameStatusPanel.gameObject.SetActive(false);
+            pongCourt=Element("Court",gameViewport);
+            pongCourt.anchorMin=pongCourt.anchorMax=pongCourt.pivot=Vector2.one*.5f;
+            pongMenu=null;
+            pongWidth=1440;
+            pongLeft=BeatBox(pongCourt,"Pink paddle",0,0,26,2*PongHalf,PongPink).rectTransform;
+            pongRight=BeatBox(pongCourt,"Yellow paddle",0,0,26,2*PongHalf,PongGold).rectTransform;
+            var ball=Art(pongCourt,"UI/circle_96");
+            ball.color=PongAqua;
+            pongGraphic=ball.rectTransform;
+            var bar=Element("Score",gameToolbar);
+            bar.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+            bar.anchorMin=bar.anchorMax=bar.pivot=Vector2.one*.5f;
+            bar.sizeDelta=new Vector2(448,40);
+            Text ScoreHalf(bool right)
+            {
+                var half=BeatBox(bar,right?"Yellow":"Pink",right?224:0,0,224,40,right?PongGold:PongPink);
+                var number=BeatText(half.transform,"0",0,0,224,40,30);
+                if(right) number.color=Color.black;
+                return number;
+            }
+            pongLeftText=ScoreHalf(false);
+            pongRightText=ScoreHalf(true);
+            pongLeftPoints=pongRightPoints=0;
+            pongPlayer=pongCpu=PongHeight/2;
+            pongBall=new Vector2(pongWidth/2,PongHeight/2);
+            retroRunning=false;
+            if(preview)
+            {
+                pongCourt.gameObject.AddComponent<CanvasGroup>().alpha=.48f;
+                bar.gameObject.AddComponent<CanvasGroup>().alpha=.48f;
+            }
+            FitPong();
+        }
+
+        private void ShowPongOptions()
+        {
+            BuildPongCourt(true);
+            int mode=Mathf.Clamp(PlayerPrefs.GetInt("pong.mode",1),0,2);
+            bool second=PlayerPrefs.GetInt("pong.yellow")==1;
+            pongMenu=Element("Paddle Duel",gameViewport);
+            pongMenu.anchorMin=pongMenu.anchorMax=pongMenu.pivot=Vector2.one*.5f;
+            pongMenu.sizeDelta=new Vector2(620,774);
+            DotTile(pongMenu.gameObject.AddComponent<Image>(),DotBackground,.7f);
+            BeatText(pongMenu,"Paddle Duel",0,0,620,70,40);
+            var blue=new Color32(20,87,139,255);
+            var cpu=BeatBox(pongMenu,"CPU game",16,72,588,414,blue).rectTransform;
+            var local=BeatBox(pongMenu,"Local game",16,502,588,256,blue).rectTransform;
+            foreach(var panel in new[]{cpu,local})
+            {
+                bool solo=panel==cpu;
+                BeatText(panel,solo?"Vs CPU":"Two players",0,0,588,62,36);
+                BeatPlace(Art(panel,solo?"UI/bot_96":"UI/human_96").rectTransform,251,65,86,86);
+                var start=SetupAction(panel,solo?332:174,64,34,solo?"Start CPU":"Start local",shadow:true);
+                BeatClick(start,()=>{
+                    PlayerPrefs.SetInt("pong.mode",mode);
+                    PlayerPrefs.SetInt("pong.yellow",second?1:0);
+                    PlayerPrefs.Save();
+                    int index=solo?mode:0;
+                    var preset=levelSets[Game.Pong][index].Copy();
+                    preset.local=!solo;
+                    preset.second=solo && second;
+                    if(!solo) preset.record=".local";
+                    PlayConfiguredLevel(Game.Pong,index,seedSource.Next(),preset);
+                });
+            }
+            var slider=BeatRange(cpu,"Difficulty",164,448,0,2,mode,n=>mode=n);
+            var fill=BeatBox(slider.transform,"Fill",0,0,0,68,PongAqua).rectTransform;
+            fill.SetAsFirstSibling();
+            void Fill(float n)=>fill.sizeDelta=new Vector2(n*224,68);
+            slider.onValueChanged.AddListener(Fill);
+            Fill(mode);
+            BeatText(cpu,"Color",16,248,200,64,30,TextAnchor.MiddleLeft);
+            var pink=BeatBox(cpu,"Pink side",436,248,64,64,PongPink);
+            var yellow=BeatBox(cpu,"Yellow side",508,248,64,64,PongGold);
+            var check=Art(cpu,"UI/tick_48");
+            void Pick(bool right)
+            {
+                second=right;
+                BeatPlace(check.rectTransform,right?518:446,258,44,44);
+            }
+            BeatClick(pink,()=>Pick(false));
+            BeatClick(yellow,()=>Pick(true));
+            Pick(second);
+        }
+
+        private void FitPong()
+        {
+            if(!pongCourt || pongCourt.parent!=gameViewport) return;
+            var area=gameViewport.rect.size;
+            if(area.x<=0 || area.y<=0) return;
+            float scale=area.y/PongHeight;
+            float width=area.x/scale;
+            pongBall.x*=width/pongWidth;
+            pongWidth=width;
+            pongCourt.sizeDelta=new Vector2(width,PongHeight);
+            pongCourt.localScale=Vector3.one*scale;
+            if(pongMenu) pongMenu.localScale=Vector3.one*Mathf.Min(area.x/640,area.y/790);
+            DrawPong();
+        }
 
         private void StartPong()
         {
-            var court = new Color32(20, 51, 69, 255);
-            MakeRetro(14, 14, new Vector2(78, 23), court);
-            var marking = new Color32(93, 154, 173, 165);
-            RetroShape("Top line", marking, 14, .07f, 6.5f, -.44f);
-            RetroShape("Bottom line", marking, 14, .07f, 6.5f, 13.44f);
-            Shape("Center circle", marking, 84, 84, 0, 0, "UI/circle_96");
-            Shape("Circle interior", court, 80, 80, 0, 0, "UI/circle_96");
-            for (int y = 0; y < 14; y++)
-                RetroShape("Center dash", marking, .08f, .48f, 6.5f, y);
-            pongLeft = Shape("Left paddle", Accent, 18, 3 * retroUnit.y, 0, 0, "Pieces/PongPaddle");
-            pongRight = Shape("Right paddle", Coral, 18, 3 * retroUnit.y, 0, 0, "Pieces/PongPaddle");
-            pongGraphic = Shape("Ball", Ink, 17, 17, 0, 0, "UI/circle_96");
-            pongPlayer = pongCpu = 6.5f;
-            pongRival = 0;
-            ServePong(1);
-            DrawPong();
-            tick = TickPong;
+            BuildPongCourt(false);
+            var input=pongCourt.gameObject.AddComponent<Image>();
+            input.color=Color.clear;
+            var triggers=pongCourt.gameObject.AddComponent<EventTrigger>();
+            void Bind(EventTriggerType type)
+            {
+                var entry=new EventTrigger.Entry{eventID=type};
+                entry.callback.AddListener(e=>{
+                    var data=(PointerEventData)e;
+                    if(data.button!=PointerEventData.InputButton.Left || ended || GameplayPaused) return;
+                    if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(pongCourt,data.position,data.pressEventCamera,out var point)) return;
+                    // Keep each drag bound to its original side in a two-player rally.
+                    float startX=point.x;
+                    if(type==EventTriggerType.Drag && RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                        pongCourt,data.pressPosition,data.pressEventCamera,out var start)) startX=start.x;
+                    bool right=startX>0;
+                    if(!level.local && right!=PongHumanRight) return;
+                    SetPongPaddle(right,PongHeight/2-point.y);
+                    if(type==EventTriggerType.PointerDown) ServePong();
+                });
+                triggers.triggers.Add(entry);
+            }
+            Bind(EventTriggerType.PointerDown);
+            Bind(EventTriggerType.Drag);
+            tick=TickPong;
         }
 
-        private void ShiftPaddle(float amount)
+        private void SetPongPaddle(bool right,float y)
         {
-            if (ended) return;
-            SetPongPaddle(PongHumanRight, (PongHumanRight ? pongCpu : pongPlayer) + amount);
-            DrawPong();
+            y=Mathf.Clamp(y,PongHalf,PongHeight-PongHalf);
+            if(right) pongCpu=y;
+            else pongPlayer=y;
         }
 
-        private void SetPongPaddle(bool right, float position)
+        private void ServePong()
         {
-            if (right) pongCpu = Mathf.Clamp(position, 1, retroHeight - 2);
-            else pongPlayer = Mathf.Clamp(position, 1, retroHeight - 2);
-            retroRunning = true;
-        }
-
-        private void ServePong(int direction)
-        {
-            pongBall = new Vector2((retroWidth - 1) * .5f, (retroHeight - 1) * .5f);
-            pongVelocity = new Vector2(direction * 6.2f, random.Next(2) == 0 ? -2.25f : 2.25f);
-            retroRunning = false;
+            if(retroRunning) return;
+            float angle=Mathf.Lerp(.25f,.78f,(float)random.NextDouble());
+            pongVelocity=new Vector2((random.Next(2)==0?-1:1)*Mathf.Cos(angle),
+                (random.Next(2)==0?-1:1)*Mathf.Sin(angle))*590;
+            retroRunning=true;
         }
 
         private void TickPong()
         {
-            float delta = Mathf.Min(.05f, Time.unscaledDeltaTime);
-            if (Input.GetKeyDown(KeyCode.Space)) retroRunning = true;
-            if (Input.GetKey(KeyCode.UpArrow)) ShiftPaddle(-delta * 10);
-            else if (Input.GetKey(KeyCode.DownArrow)) ShiftPaddle(delta * 10);
-            if (level.local)
+            float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
+            void Keys(bool right,KeyCode up,KeyCode down)
             {
-                if (Input.GetKey(KeyCode.W)) SetPongPaddle(true, pongCpu - delta * 10);
-                else if (Input.GetKey(KeyCode.S)) SetPongPaddle(true, pongCpu + delta * 10);
-                for (int i = 0; i < Input.touchCount; i++)
-                {
-                    var touch = Input.GetTouch(i);
-                    if (touch.phase is TouchPhase.Ended or TouchPhase.Canceled ||
-                        !RetroPointer(touch.position, out var touchPoint)) continue;
-                    SetPongPaddle(touchPoint.x > (retroWidth - 1) * .5f, touchPoint.y);
-                }
+                if(Input.GetKeyDown(up)||Input.GetKeyDown(down)) ServePong();
+                int direction=(Input.GetKey(down)?1:0)-(Input.GetKey(up)?1:0);
+                if(direction!=0) SetPongPaddle(right,(right?pongCpu:pongPlayer)+direction*dt*620);
             }
-            if (Input.touchCount == 0 && Input.GetMouseButton(0) && RetroPointer(out Vector2 pointer))
-                SetPongPaddle(PongHumanRight || level.local && pointer.x > (retroWidth - 1) * .5f, pointer.y);
-            else if (!level.local && Input.GetMouseButton(0) && RetroPointer(out pointer))
-                SetPongPaddle(PongHumanRight, pointer.y);
-            if (!retroRunning) return;
-            if (!level.local)
-            {
-                float target = Mathf.Clamp(pongBall.y, 1, retroHeight - 2);
-                float weight = 1 - Mathf.Pow(1 - level.speed, delta * 60);
-                if (PongHumanRight) pongPlayer = Mathf.Lerp(pongPlayer, target, weight);
-                else pongCpu = Mathf.Lerp(pongCpu, target, weight);
-            }
-            Vector2 before = pongBall;
-            pongBall += pongVelocity * delta;
-            if (pongBall.y < 0 || pongBall.y > retroHeight - 1)
-            {
-                pongBall.y = Mathf.Clamp(pongBall.y, 0, retroHeight - 1);
-                pongVelocity.y *= -1;
-            }
-            if (pongVelocity.x < 0 && before.x > .55f && pongBall.x <= .55f && Mathf.Abs(pongBall.y - pongPlayer) <= 1.65f)
-                BouncePong(1, pongPlayer);
-            if (pongVelocity.x > 0 && before.x < retroWidth - 1.55f && pongBall.x >= retroWidth - 1.55f &&
-                Mathf.Abs(pongBall.y - pongCpu) <= 1.55f)
-                BouncePong(-1, pongCpu);
-            if (pongBall.x < -.4f || pongBall.x > retroWidth - .6f)
-            {
-                bool point = pongBall.x > 0;
-                if (point) score++; else pongRival++;
-                if (score == level.goal || pongRival == level.goal)
-                {
-                    bool won = level.local || (score == level.goal) != PongHumanRight;
-                    string winner = level.local ? (score > pongRival ? "P1 wins" : "P2 wins") : (won ? "You win" : "CPU wins");
-                    string result = $"{winner}   {score}–{pongRival}";
-                    if (PongHumanRight) score = pongRival;
-                    Finish(result, won);
-                    return;
-                }
-                ServePong(point ? -1 : 1);
-            }
-            DrawPong();
+            Keys(PongHumanRight,KeyCode.UpArrow,KeyCode.DownArrow);
+            if(level.local) Keys(true,KeyCode.W,KeyCode.S);
+            if(Input.GetKeyDown(KeyCode.Space)) ServePong();
+            AdvancePong(dt);
         }
 
-        private void BouncePong(int dir, float paddle)
+        private void AdvancePong(float dt)
         {
-            PlayGameSound("click", .6f);
-            pongVelocity.x = dir * Mathf.Min(14, Mathf.Abs(pongVelocity.x) + .55f);
-            pongVelocity.y = Mathf.Clamp((pongBall.y - paddle) * 4.6f, -7, 7);
+            // Small physics steps keep edge hits stable even when a frame is slow.
+            while(retroRunning && dt>0 && !ended)
+            {
+                float step=Mathf.Min(dt,1f/120);
+                dt-=step;
+                if(!level.local)
+                {
+                    bool right=!PongHumanRight;
+                    float weight=1-Mathf.Pow(1-level.speed,step*60);
+                    SetPongPaddle(right,Mathf.Lerp(right?pongCpu:pongPlayer,pongBall.y,weight));
+                }
+                float oldX=pongBall.x;
+                pongBall+=pongVelocity*step;
+                if(pongBall.y<PongRadius || pongBall.y>PongHeight-PongRadius)
+                {
+                    float y=pongBall.y<PongRadius?PongRadius:PongHeight-PongRadius;
+                    pongBall.y=2*y-pongBall.y;
+                    pongVelocity.y=-pongVelocity.y;
+                    PongImpact(PongAqua);
+                }
+                bool toRight=pongVelocity.x>0;
+                float face=(toRight ? .9f : .1f)*pongWidth+(toRight?-1:1)*(PongEdge+PongRadius);
+                float paddle=toRight?pongCpu:pongPlayer;
+                if((toRight?oldX<face && pongBall.x>=face:oldX>face && pongBall.x<=face)
+                    && Mathf.Abs(pongBall.y-paddle)<=PongHalf+PongRadius*.75f)
+                {
+                    pongBall.x=2*face-pongBall.x;
+                    float offset=Mathf.Clamp((pongBall.y-paddle)/PongHalf,-1,1);
+                    float angle=offset*1.04f;
+                    float speed=Mathf.Min(1190,pongVelocity.magnitude*1.075f);
+                    pongVelocity=new Vector2((toRight?-1:1)*Mathf.Cos(angle),Mathf.Sin(angle))*speed;
+                    PongImpact(toRight?PongGold:PongPink);
+                }
+                if(pongBall.x<-PongRadius || pongBall.x>pongWidth+PongRadius) PongPoint(pongBall.x>0);
+            }
+        }
+
+        private void PongImpact(Color tint)
+        {
+            PlayGameSound("pop",.55f);
+            StartCoroutine(PongSparks(pongBall,tint));
+        }
+
+        private System.Collections.IEnumerator PongSparks(Vector2 origin,Color tint)
+        {
+            var dots=new Image[9];
+            for(int i=0;i<dots.Length;i++) dots[i]=Art(pongCourt,"UI/circle_96");
+            for(float t=0;t<1;t+=Time.unscaledDeltaTime/.25f)
+            {
+                for(int i=0;i<dots.Length;i++)
+                {
+                    float a=i*2.4f,r=(14+44*t)*(1-i*.045f),d=(12-i%3*2)*(1-t);
+                    BeatPlace(dots[i].rectTransform,origin.x+Mathf.Cos(a)*r-d/2,origin.y+Mathf.Sin(a)*r-d/2,d,d);
+                    dots[i].color=tint;
+                }
+                yield return null;
+            }
+            foreach(var dot in dots) Destroy(dot.gameObject);
+        }
+
+        private void PongPoint(bool left)
+        {
+            retroRunning=false;
+            PlayGameSound("pop", .55f);
+            if(left) pongLeftPoints++; else pongRightPoints++;
+            pongLeftText.text=pongLeftPoints.ToString();
+            pongRightText.text=pongRightPoints.ToString();
+            pongBall=new Vector2(pongWidth/2,PongHeight/2);
+            if(!level.local) SetPongPaddle(!PongHumanRight,PongHeight/2);
+            if(Mathf.Max(pongLeftPoints,pongRightPoints)<level.goal) return;
+            score=level.local?level.goal:PongHumanRight?pongRightPoints:pongLeftPoints;
+            bool won=level.local || score==level.goal;
+            string winner=level.local?(left?"Pink wins":"Yellow wins"):(won?"You win":"CPU wins");
+            Finish(winner,won);
         }
 
         private void DrawPong()
         {
-            string left = level.local ? "P1" : PongHumanRight ? "CPU" : "You";
-            string right = level.local ? "P2" : PongHumanRight ? "You" : "CPU";
-            SetGameStatus($"{left} {score} – {pongRival} {right}", retroRunning ? "" : "Drag to serve");
-            pongLeft.anchoredPosition = RetroPoint(.33f, pongPlayer);
-            pongRight.anchoredPosition = RetroPoint(retroWidth - 1.33f, pongCpu);
-            pongGraphic.anchoredPosition = RetroPoint(pongBall.x, pongBall.y);
+            BeatPlace(pongLeft,pongWidth*.1f-PongEdge,pongPlayer-PongHalf,26,2*PongHalf);
+            BeatPlace(pongRight,pongWidth*.9f-PongEdge,pongCpu-PongHalf,26,2*PongHalf);
+            BeatPlace(pongGraphic,pongBall.x-PongRadius,pongBall.y-PongRadius,2*PongRadius,2*PongRadius);
         }
 
         private static readonly Vector2Int[][] Tetrominos =
@@ -311,77 +288,115 @@ namespace PocketArcade
         private Vector2Int[] fallingShape;
         private int tetrisPiece, tetrisX, tetrisY, tetrisLines;
 
+        [Serializable] private class BlocksSave
+        {
+            public int[] cells,bag;
+            public Vector2Int[] piece;
+            public int id,x,y,lines;
+            public float clock;
+            public bool guide;
+        }
+
+        private Image[] blockCells,blockPreview,blockGhost;
+        private bool tetrisTouch,tetrisSoftDrop,blockGuide;
+        private Vector2 blockPress;
+        private int blockShift;
+        private const int BlockSize=49;
+
         private void StartTetris()
         {
-            MakeRetro(level.columns, level.rows, 31, Background);
-            retroCells = MakeFieldCells(retroWidth, retroHeight, retroUnit.x, 2, kind: ButtonKind.Tile);
-            board = new int[retroWidth * retroHeight];
-            tetrisBag.Clear();
-            tetrisLines = 0;
-            tetrisTouch = tetrisSoftDrop = false;
-            AddUndoRow();
-            NextTetrisPiece();
-            DrawTetris();
-            tick = () =>
+            ArcadeBoard(650,1112);
+            retroWidth=level.columns;
+            retroHeight=level.rows;
+            retroRunning=true;
+            blockGuide=PlayerPrefs.GetInt("arcade.options.Tetris.guide",1)!=0;
+            blockCells=new Image[220];
+            blockGhost=new Image[4];
+            blockPreview=new Image[12];
+            for(int i=0;i<220;i++)
+                blockCells[i]=BeatBox(actionField,"Block",17+i%10*BlockSize,19+i/10*BlockSize,46,46,Color.clear);
+            for(int i=0;i<4;i++)
             {
-                ReadDirections((x,y) =>
-                {
-                    if (y == -1) RotateTetris();
-                    else MoveTetris(x,y);
-                });
-                ReadBlockTouch();
-                if (Input.GetKeyDown(KeyCode.Space)) DropTetris();
-                float interval = level.endless ? level.speed : Mathf.Max(.01f, level.speed * Mathf.Pow(.8f, score / 1000));
-                if (!ended && retroRunning && StepRetro(tetrisSoftDrop ? Mathf.Min(.055f, interval) : interval)) MoveTetris(0,1);
+                var edge=blockGhost[i]=BeatBox(actionField,"Landing",0,0,46,46,Color.white);
+                BeatBox(edge.transform,"Inset",3,3,40,40,new Color32(37,37,42,255));
+            }
+            for(int i=0;i<12;i++) blockPreview[i]=BeatBox(actionField,"Upcoming",0,0,28,28,IceBlue);
+            AddUndoRow(row:AddHudActionRow(alignLeft:true));
+            tetrisBag.Clear();
+            tetrisTouch=tetrisSoftDrop=false;
+            if(restoringBoard==null)
+            {
+                board=new int[200];
+                tetrisLines=0;
+                NextTetrisPiece();
+            }
+            else
+            {
+                var data=JsonUtility.FromJson<BlocksSave>(restoringBoard.payload);
+                board=data.cells; fallingShape=data.piece;
+                tetrisX=data.x; tetrisY=data.y; tetrisPiece=data.id;
+                retroClock=data.clock; tetrisLines=data.lines;
+                blockGuide=data.guide;
+                score=restoringBoard.score;
+                foreach(int p in data.bag) tetrisBag.Enqueue(p);
+            }
+            captureBoard=()=>JsonUtility.ToJson(new BlocksSave { cells=board,bag=tetrisBag.ToArray(),piece=fallingShape,
+                x=tetrisX,y=tetrisY,id=tetrisPiece,lines=tetrisLines,clock=retroClock,guide=blockGuide });
+            BindPlayInput(actionField,p=>{
+                tetrisTouch=true;
+                tetrisSoftDrop=false;
+                blockShift=0;
+                blockPress=BoardPoint(p);
+            },p=>DragBlocks(BoardPoint(p),false),p=>DragBlocks(BoardPoint(p),true));
+            DrawTetris();
+            tick=()=>{
+                ReadDirections((x,y)=>{ if(y==-1) RotateTetris(); else MoveTetris(x,y); });
+                if(Input.GetKeyDown(KeyCode.Space)) DropTetris();
+                AdvanceBlocks(Time.unscaledDeltaTime);
             };
         }
 
-        private bool tetrisTouch, tetrisSoftDrop;
-        private Vector2 blockPress;
-        private int blockShift;
-
-        private void ReadBlockTouch()
+        private void AdvanceBlocks(float dt)
         {
-            if (Input.GetMouseButtonDown(0))
+            float interval=level.endless?level.speed:Mathf.Max(.055f,level.speed*Mathf.Pow(.8f,score/1000));
+            if(tetrisSoftDrop) interval=Mathf.Min(.055f,interval);
+            retroClock+=dt;
+            while(!ended && retroClock>=interval)
             {
-                tetrisTouch = RetroPointer(out blockPress);
-                blockShift = 0;
-                tetrisSoftDrop = false;
+                retroClock-=interval;
+                MoveTetris(0,1);
             }
-            if (!tetrisTouch) return;
-            if (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0))
+        }
+
+        private void DragBlocks(Vector2 p,bool release)
+        {
+            if(!tetrisTouch || ended) return;
+            Vector2 delta=(p-blockPress)/BlockSize;
+            int shift=Mathf.Clamp(Mathf.RoundToInt(delta.x),-10,10);
+            while(blockShift!=shift)
             {
-                tetrisTouch = tetrisSoftDrop = false;
-                return;
+                int step=Math.Sign(shift-blockShift);
+                MoveTetris(step,0);
+                blockShift+=step;
             }
-            RetroPointer(out var point);
-            Vector2 delta = point - blockPress;
-            int shift = Mathf.Clamp((int)delta.x, -retroWidth, retroWidth);
-            while (blockShift != shift)
-            {
-                int step = Math.Sign(shift - blockShift);
-                MoveTetris(step, 0);
-                blockShift += step;
-            }
-            if (delta.y > .8f) retroRunning = tetrisSoftDrop = true;
-            if (!Input.GetMouseButtonUp(0)) return;
-            tetrisTouch = false;
-            if (tetrisSoftDrop) DropTetris();
-            else if (shift == 0) RotateTetris();
-            tetrisSoftDrop = false;
+            tetrisSoftDrop=delta.y<-.8f;
+            if(!release) return;
+            tetrisTouch=false;
+            if(tetrisSoftDrop) DropTetris();
+            else if(shift==0) RotateTetris();
+            tetrisSoftDrop=false;
         }
 
         private void NextTetrisPiece()
         {
-            tetrisTouch = tetrisSoftDrop = false;
-            retroClock = 0;
-            if (tetrisBag.Count == 0)
-                foreach (int value in Order(Tetrominos.Length)) tetrisBag.Enqueue(value);
-            tetrisPiece = tetrisBag.Dequeue();
-            fallingShape = (Vector2Int[])Tetrominos[tetrisPiece].Clone();
-            tetrisX = 4;
-            tetrisY = 0;
-            if (!FitsTetris(fallingShape, tetrisX, tetrisY)) Finish($"Stack reached the top. {tetrisLines} lines", revive: ReviveTetris);
+            tetrisTouch=tetrisSoftDrop=false;
+            retroClock=0;
+            if(tetrisBag.Count<4)
+                foreach(int value in Order(Tetrominos.Length)) tetrisBag.Enqueue(value);
+            tetrisPiece=tetrisBag.Dequeue();
+            fallingShape=(Vector2Int[])Tetrominos[tetrisPiece].Clone();
+            tetrisX=4;
+            tetrisY=-2;
         }
 
         private bool FitsTetris(Vector2Int[] shape, int x, int y)
@@ -399,6 +414,7 @@ namespace PocketArcade
         {
             if (ended) return;
             retroRunning = true;
+            PlayGameSound(dy == 0 ? "click" : "pop", .4f);
             if (FitsTetris(fallingShape, tetrisX + dx, tetrisY + dy)) { tetrisX += dx; tetrisY += dy; }
             else if (dy == 1)
             {
@@ -412,11 +428,14 @@ namespace PocketArcade
         {
             if (ended) return;
             retroRunning = true;
+            PlayGameSound("click", .45f);
             if (tetrisPiece == 1) return;
             var rotated = fallingShape.Select(p => new Vector2Int(-p.y, p.x)).ToArray();
             foreach (int offset in new[] { 0, -1, 1, -2, 2 })
             {
-                if (!FitsTetris(rotated, tetrisX + offset, tetrisY)) continue;
+                int kick=Mathf.Max(tetrisY,-2-rotated.Min(p=>p.y));
+                if (!FitsTetris(rotated, tetrisX + offset, kick)) continue;
+                tetrisY=kick;
                 fallingShape = rotated;
                 tetrisX += offset;
                 DrawTetris();
@@ -429,6 +448,7 @@ namespace PocketArcade
             if (ended) return;
             retroRunning = true;
             RememberTetrisPiece();
+            PlayGameSound("pop", .55f);
             while (FitsTetris(fallingShape, tetrisX, tetrisY + 1)) tetrisY++;
             LockTetris();
             DrawTetris();
@@ -447,6 +467,7 @@ namespace PocketArcade
                 tetrisBag.Clear();
                 foreach (int next in bag) tetrisBag.Enqueue(next);
                 (tetrisX, tetrisY, tetrisPiece, score, tetrisLines) = (x, y, piece, points, lines);
+                tetrisTouch=tetrisSoftDrop=false;
                 retroClock = 0;
                 DrawTetris();
             });
@@ -455,8 +476,9 @@ namespace PocketArcade
         private void ReviveTetris()
         {
             Array.Clear(board, 0, retroWidth * 5);
+            tetrisTouch=tetrisSoftDrop=false;
             tetrisX = 4;
-            tetrisY = 0;
+            tetrisY = -2;
             fallingShape = (Vector2Int[])Tetrominos[tetrisPiece].Clone();
             retroClock = 0;
             DrawTetris();
@@ -475,7 +497,7 @@ namespace PocketArcade
             {
                 bool full = true;
                 for (int x = 0; x < retroWidth; x++) full &= board[read * retroWidth + x] != 0;
-                if (full) { cleared++; continue; }
+                if (full) { StartCoroutine(FlashBlockRow(read)); cleared++; continue; }
                 if (write != read) Array.Copy(board, read * retroWidth, board, write * retroWidth, retroWidth);
                 write--;
             }
@@ -488,15 +510,51 @@ namespace PocketArcade
 
         private void DrawTetris()
         {
-            if (!ended) SetGameStatus($"Score {score}", retroRunning ? $"{tetrisLines} rows" : "Swipe to start");
-            for (int i = 0; i < retroCells.Length; i++)
+            if(ended) return;
+            BoardScore();
+            int landing=tetrisY;
+            while(FitsTetris(fallingShape,tetrisX,landing+1)) landing++;
+            for(int i=0;i<blockCells.Length;i++)
             {
-                int x = i % retroWidth, y = i / retroWidth;
-                int piece = board[i];
-                if (!ended && fallingShape.Any(p => p.x + tetrisX == x && p.y + tetrisY == y))
-                    piece = tetrisPiece + 1;
-                Paint(retroCells[i], piece > 0 ? GameColors[piece - 1] : Panel);
+                int id=i<20 ? 0 : board[i-20];
+                blockCells[i].color=id==0 ? (i<20 ? Color.clear : new Color32(37,37,42,255)) : GameColors[id-1];
             }
+            for(int j=0;j<4;j++)
+            {
+                var p=fallingShape[j];
+                int x=p.x+tetrisX,y=p.y+tetrisY;
+                if(y>=-2) blockCells[(y+2)*10+x].color=GameColors[tetrisPiece];
+                var ghost=blockGhost[j];
+                ghost.gameObject.SetActive(blockGuide && landing>tetrisY && landing+p.y>=0 &&
+                    !fallingShape.Any(q=>q.x==p.x && q.y+tetrisY==landing+p.y));
+                BeatPlace(ghost.rectTransform,17+x*BlockSize,19+(landing+2+p.y)*BlockSize,46,46);
+            }
+            int slot=0;
+            foreach(int next in tetrisBag)
+            {
+                var shape=Tetrominos[next];
+                float center=(shape.Min(p=>p.x)+shape.Max(p=>p.x))*.5f;
+                for(int i=0;i<4;i++)
+                {
+                    var preview=blockPreview[slot*4+i];
+                    preview.color=GameColors[next];
+                    BeatPlace(preview.rectTransform,565+(shape[i].x-center)*30,117+slot*97+shape[i].y*30,28,28);
+                }
+                if(++slot>=3) break;
+            }
+        }
+
+        private System.Collections.IEnumerator FlashBlockRow(int row)
+        {
+            var flash=BeatBox(actionField,"Line clear",16,19+(row+2)*BlockSize,490,46,Color.white);
+            float start=gameplayTime;
+            while(flash && gameplayTime-start<.25f)
+            {
+                float t=(gameplayTime-start)*4;
+                flash.color=new Color(1,1,1,1-t);
+                yield return null;
+            }
+            if(flash) Destroy(flash.gameObject);
         }
 
         private sealed class SpringColumn
@@ -612,7 +670,7 @@ namespace PocketArcade
             if (ended || !bounceHeld || bounceAirborne) return;
             bounceHeld = false;
             bounceAirborne = true;
-            PlayGameSound("whoosh", .45f);
+            PlayGameSound("pop", .45f);
             bounceTime = 0;
             bounceDistance = bounceCharge * SpringMaxJump;
             springPower.anchorMax = Vector2.right;
@@ -665,6 +723,7 @@ namespace PocketArcade
                 return;
             }
 
+            PlayGameSound("pop", .55f);
             float delay = bounceStartTime - bounceLandedAt;
             int quickBonus = delay < .5f ? Mathf.FloorToInt((.5f - delay) * 20) + 1 : 0;
             if (landed != springCurrent)
@@ -708,56 +767,129 @@ namespace PocketArcade
         private RectTransform[] stairViews;
         private RectTransform stairPlayer;
 
+        private readonly Queue<int> pendingSteps=new();
+        private readonly List<int> climbedSteps=new();
+        private Image stepTimer;
+        private int jumpSide;
+        private float jumpAge;
+        private bool fallingStep;
+        private float StepLimit => level.endless ? level.seconds : Mathf.Max(.1f,level.seconds*Mathf.Pow(.99f,score));
+
         private void StartStepUp()
         {
-            MakeRetro(11, 10, 52, Panel);
+            ArcadeBoard(690,996);
+            actionField.gameObject.AddComponent<RectMask2D>();
             stairs.Clear();
-            for (int i = 0; i < 8; i++) stairs.Add(random.Next(2) == 0 ? -1 : 1);
-            stairViews = new RectTransform[stairs.Count + 1];
-            for (int i = 0; i < stairViews.Length; i++)
-            {
-                var color = i == 0 ? Accent : i == 1 ? Gold : Color.Lerp(Tile, Gold, .33f);
-                stairViews[i] = RetroShape(i == 1 ? "Next stair" : "Stair", color, 1.24f, .28f, 0, 0);
-            }
-            stairPlayer = RetroShape("Climber", Ink, .65f, .85f, 5, 8.47f, "Pieces/Step");
-            timeLeft = level.seconds;
-            BindPlayInput(actionField,screenPoint =>
-            {
-                if (RetroPointer(screenPoint,out var point)) Climb(point.x < (retroWidth - 1) * .5f ? -1 : 1);
-            });
+            pendingSteps.Clear();
+            climbedSteps.Clear();
+            retroRunning=fallingStep=false;
+            jumpAge=jumpSide=0;
+            for(int i=0;i<36;i++) stairs.Add(random.Next(2)==0?-1:1);
+            stairViews=new RectTransform[stairs.Count+12];
+            for(int i=0;i<stairViews.Length;i++)
+                stairViews[i]=BoardBox("Step",OceanBlue,62,24,0,0).rectTransform;
+            stairPlayer=BoardBox("Climber",NeonPink,42,76,0,0).rectTransform;
+            BeatBox(stairPlayer,"Eye",27,16,9,12,Color.white);
+            stepTimer=RoundTimer();
+            stepTimer.transform.parent.gameObject.SetActive(false);
+            timeLeft=StepLimit;
+            BindPlayInput(FullTapArea(),p=>Climb(BoardPoint(p).x<0?-1:1));
+            BoardScore();
             DrawStairs();
-            SetGameStatus("Follow the next step to begin");
-            tick = () =>
-            {
-                ReadDirections((x,_) => { if (x != 0) Climb(x); });
-                if (!retroRunning || ended) return;
-                timeLeft -= Time.unscaledDeltaTime;
-                if (timeLeft <= 0) Finish($"Time up. {score} steps", revive: () => timeLeft = level.seconds);
-                else SetGameStatus($"Steps {score}", $"{timeLeft:0.0}s");
+            tick=()=>{
+                ReadDirections((x,_)=>{ if(x!=0) Climb(x); });
+                AdvanceSteps(Time.unscaledDeltaTime);
             };
         }
 
         private void Climb(int side)
         {
-            if (ended) return;
-            retroRunning = true;
-            if (stairs[0] != side) { Finish($"Missed a step. {score} climbed", revive: () => timeLeft = level.seconds); return; }
-            stairs.RemoveAt(0);
-            stairs.Add(random.Next(2) == 0 ? -1 : 1);
-            score++;
-            timeLeft = level.endless ? level.seconds : Mathf.Max(.1f, level.seconds * Mathf.Pow(.99f, score));
+            if(ended || fallingStep) return;
+            retroRunning=true;
+            stepTimer.transform.parent.gameObject.SetActive(true);
+            pendingSteps.Enqueue(side);
+            if(jumpSide==0) BeginStep();
+        }
+
+        private void BeginStep()
+        {
+            jumpAge=0;
+            jumpSide=pendingSteps.Count>0 ? pendingSteps.Dequeue() : 0;
+            fallingStep=jumpSide!=0 && jumpSide!=stairs[0];
+            if(jumpSide!=0) PlayGameSound("pop");
+        }
+
+        private void AdvanceSteps(float dt)
+        {
+            if(!retroRunning || ended) return;
+            while(dt>0)
+            {
+                if(fallingStep)
+                {
+                    jumpAge+=dt;
+                    DrawStairs();
+                    if(jumpAge>=.62f) Finish("Missed step",revive:ResetClimber);
+                    return;
+                }
+                float elapsed=jumpSide==0 ? dt : Mathf.Min(dt,.135f-jumpAge);
+                timeLeft-=elapsed;
+                dt-=elapsed;
+                if(jumpSide==0)
+                {
+                    if(timeLeft<=0) { fallingStep=true; jumpAge=0; }
+                    break;
+                }
+                jumpAge+=elapsed;
+                if(jumpAge<.135f) break;
+                climbedSteps.Insert(0,stairs[0]);
+                if(climbedSteps.Count>11) climbedSteps.RemoveAt(11);
+                stairs.RemoveAt(0);
+                stairs.Add(random.Next(2)==0?-1:1);
+                score++;
+                timeLeft=StepLimit;
+                BoardScore();
+                BeginStep();
+            }
+            DrawStairs();
+        }
+
+        private void ResetClimber()
+        {
+            pendingSteps.Clear();
+            BeginStep();
+            timeLeft=StepLimit;
+            retroRunning=false;
+            stepTimer.transform.parent.gameObject.SetActive(false);
             DrawStairs();
         }
 
         private void DrawStairs()
         {
-            float x = 5;
-            for (int depth = 0; depth < stairViews.Length; depth++)
+            float t=Mathf.Clamp01(jumpAge/.135f);
+            Vector2 shift=fallingStep ? Vector2.zero : new Vector2(-jumpSide*62*t,-24*t);
+            var origin=new Vector2(0,-280);
+            float x=0;
+            bool visible=true;
+            for(int i=0;i<=stairs.Count;i++)
             {
-                if (depth > 0) x += stairs[depth - 1] * .53f;
-                stairViews[depth].anchoredPosition = RetroPoint(x, 9 - depth);
+                if(i>0) x+=stairs[i-1]*62;
+                visible &= Mathf.Abs(x+shift.x)<366;
+                if(stairViews[i].gameObject.activeSelf!=visible) stairViews[i].gameObject.SetActive(visible);
+                stairViews[i].anchoredPosition=origin+shift+new Vector2(x,24*i);
             }
-            stairPlayer.anchoredPosition = RetroPoint(5, 8.47f);
+            x=0;
+            for(int i=0;i<11;i++)
+            {
+                var r=stairViews[stairs.Count+1+i];
+                r.gameObject.SetActive(i<climbedSteps.Count);
+                if(i>=climbedSteps.Count) continue;
+                x-=climbedSteps[i]*62;
+                r.anchoredPosition=origin+shift+new Vector2(x,-24*(i+1));
+            }
+            if(jumpSide!=0) stairPlayer.localScale=new Vector3(jumpSide,1,1);
+            stairPlayer.anchoredPosition=origin+new Vector2(fallingStep?jumpSide*t*62:0,
+                50+Mathf.Sin(t*Mathf.PI)*29-(fallingStep?1050*jumpAge*jumpAge:0));
+            SetTimer(stepTimer,timeLeft/StepLimit);
         }
     }
 }

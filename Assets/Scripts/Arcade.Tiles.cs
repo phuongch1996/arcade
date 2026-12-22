@@ -164,7 +164,7 @@ namespace PocketArcade
                 score = priorScore;
                 Draw2048();
             });
-            PlayGameSound(score > priorScore ? "crunch" : "slide_down");
+            PlayGameSound("pop");
             int spawned = Spawn2048();
             bool canMove = board.Any(n => n == 0);
             for (int i = 0; i < board.Length && !canMove; i++)
@@ -207,87 +207,115 @@ namespace PocketArcade
             new[] { 0,4,8 }, new[] { 2,4,6 }
         };
 
+        private float botDelay,ticReveal;
+        private RectTransform winStroke;
+        private float strokeLength;
+        private static Vector2 MarkPosition(int i)=>new((i%3-1)*207,(1-i/3)*207);
+
         private void StartTicTacToe()
         {
-            computerLevel = level.difficulty;
-            board = new int[9];
-            turn = 1;
-            MakeActionField(486, Panel, 486);
-            for (int side = -1; side <= 1; side += 2)
+            computerLevel=level.difficulty;
+            board=new int[9];
+            turn=1;
+            ArcadeBoard(648,648);
+            for(int side=-1;side<=1;side+=2)
             {
-                Shape("Vertical line", Muted, 4, 438, side * 81, 0);
-                Shape("Horizontal line", Muted, 438, 4, 0, side * 81);
+                Shape("Column",Color.gray,4,621,side*103.5f,0);
+                Shape("Row",Color.gray,621,4,0,side*103.5f);
             }
-            ticCells = MakeFieldCells(3, 3, 162, 0, MakeTicMove, 59);
-            AddUndoRow();
-            if (computerLevel != 3 && level.second) PlayTicBot();
+            ticCells=MakeFieldCells(3,3,207,0,MakeTicMove,59);
+            AddUndoRow(row:AddHudActionRow());
+            botDelay=computerLevel!=3 && level.second ? .35f : 0;
+            ticReveal=0;
+            winStroke=null;
             DrawTicTacToe();
+            tick=()=>AdvanceTic(Time.unscaledDeltaTime);
         }
 
         private void DrawTicTacToe()
         {
-            SetGameStatus($"{(turn == 1 ? "X" : "O")} to play", new[] { "Easy", "Medium", "Hard", "Two players" }[computerLevel]);
-            for (int i = 0; i < 9; i++)
+            SetGameStatus(turn==1 ? "X" : "O");
+            status.color=turn==1 ? NeonPink : SunYellow;
+            for(int i=0;i<9;i++)
             {
-                int mark = board[i];
-                var cell = ticCells[i];
-                bool placed = mark > 0 && (cell.Icon == null || !cell.Icon.enabled);
-                var color = mark == 1 ? Coral : Accent;
-                string key = mark == 0 ? null : mark == 1 ? "Pieces/TicCross" : "Pieces/TicRing";
-                Paint(cell, Color.clear, mark == 0 ? "" : mark == 1 ? "X" : "O");
-                PaintIcon(cell, key, color);
-                cell.Text.enabled = cell.Icon == null || !cell.Icon.enabled;
-                cell.Text.color = color;
-                if (cell.Icon != null)
-                {
-                    cell.Icon.rectTransform.offsetMin = Vector2.one * 31;
-                    cell.Icon.rectTransform.offsetMax = -Vector2.one * 31;
-                    if (placed) PlayScaleFeedback(cell.Icon.rectTransform, .6f, .15f);
-                }
+                var cell=ticCells[i];
+                int mark=board[i];
+                bool placed=mark>0 && (cell.Icon==null || !cell.Icon.enabled);
+                Color color=mark==1 ? NeonPink : SunYellow;
+                Paint(cell,Color.clear,mark==0 ? "" : mark==1 ? "X" : "O");
+                PaintIcon(cell,mark==0 ? null : mark==1 ? "Pieces/TicCross" : "Pieces/TicRing",color);
+                cell.Text.enabled=cell.Icon==null || !cell.Icon.enabled;
+                cell.Text.color=color;
+                if(cell.Icon==null) continue;
+                cell.Icon.rectTransform.offsetMin=Vector2.one*33;
+                cell.Icon.rectTransform.offsetMax=-Vector2.one*33;
+                if(placed) PlayScaleFeedback(cell.Icon.rectTransform,.6f,.15f);
             }
         }
 
         private void MakeTicMove(int cell)
         {
-            if (ended || board[cell] != 0 || computerLevel != 3 && turn != TicHuman) return;
-            var previous = (int[])board.Clone();
-            int previousTurn = turn;
-            RememberMove(() =>
-            {
-                board = previous;
-                turn = previousTurn;
+            if(ended || ticReveal>0 || board[cell]!=0 || computerLevel!=3 && turn!=TicHuman) return;
+            var previous=(int[])board.Clone();
+            int previousTurn=turn;
+            RememberMove(()=>{
+                board=previous;
+                turn=previousTurn;
+                botDelay=0;
                 DrawTicTacToe();
             });
-            board[cell] = turn;
-            if (TicResult()) return;
-            turn = 3 - turn;
-            if (computerLevel != 3 && PlayTicBot()) return;
-            DrawTicTacToe();
+            PlaceMark(cell);
         }
 
-        private bool PlayTicBot()
+        private void PlaceMark(int cell)
         {
-            var available = Enumerable.Range(0, 9).Where(i => board[i] == 0).ToArray();
-            int choice = available.Length == 9 || computerLevel == 0 || computerLevel == 1 && random.Next(2) == 0
-                ? available[random.Next(available.Length)]
-                : available.OrderByDescending(i => TicMoveRating(i, turn, 0)).First();
-            board[choice] = turn;
-            if (TicResult()) return true;
-            turn = TicHuman;
-            return false;
-        }
-
-        private bool TicResult()
-        {
-            if (!TicWinner(turn) && board.Any(value => value == 0)) return false;
-            DrawTicTacToe();
-            if (TicWinner(turn))
+            board[cell]=turn;
+            PlayGameSound("pop");
+            int[] line=Array.Find(WinningLines,l=>board[l[0]]==turn && board[l[1]]==turn && board[l[2]]==turn);
+            if(line!=null || !board.Contains(0))
             {
-                score = computerLevel == 3 || turn == TicHuman ? 1 : 0;
-                Finish(turn == 1 ? "X wins" : "O wins", score > 0);
+                ticReveal=.001f;
+                undoButton.interactable=false;
+                if(line!=null)
+                {
+                    Vector2 a=MarkPosition(line[0]),delta=MarkPosition(line[2])-a;
+                    strokeLength=delta.magnitude+136;
+                    winStroke=BoardBox("Winning line",turn==1?NeonPink:SunYellow,0,15,0,0).rectTransform;
+                    winStroke.pivot=new Vector2(0,.5f);
+                    winStroke.anchoredPosition=a-delta.normalized*68;
+                    winStroke.localEulerAngles=Vector3.forward*(Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
+                    score=computerLevel==3 || turn==TicHuman ? 1 : 0;
+                }
             }
-            else Finish("Draw");
-            return true;
+            else
+            {
+                turn=3-turn;
+                if(computerLevel!=3 && turn!=TicHuman) botDelay=.34f;
+            }
+            DrawTicTacToe();
+        }
+
+        private void AdvanceTic(float dt)
+        {
+            if(ticReveal>0)
+            {
+                float previous=ticReveal;
+                ticReveal+=dt;
+                if(winStroke)
+                {
+                    winStroke.sizeDelta=new Vector2(strokeLength*Mathf.SmoothStep(0,1,ticReveal/.44f),15);
+                    if(previous<.44f && ticReveal>=.44f)
+                        Spark(winStroke.anchoredPosition+(Vector2)winStroke.right*(strokeLength*.5f),status.color,22);
+                }
+                if(ticReveal>.9f) Finish(winStroke ? (turn==1?"X wins":"O wins") : "Draw",score>0);
+                return;
+            }
+            if(botDelay<=0) return;
+            botDelay-=dt;
+            if(botDelay>0) return;
+            var moves=Enumerable.Range(0,9).Where(i=>board[i]==0).ToArray();
+            bool pickRandom=moves.Length==9 || computerLevel==0 || computerLevel==1 && random.Next(2)==0;
+            PlaceMark(pickRandom ? moves[random.Next(moves.Length)] : moves.OrderByDescending(i=>TicMoveRating(i,turn,0)).First());
         }
 
         private bool TicWinner(int player) =>
@@ -302,8 +330,9 @@ namespace PocketArcade
             {
                 int best = int.MinValue;
                 for (int i = 0; i < board.Length; i++)
-                    if (board[i] == 0) best = Math.Max(best, -TicMoveRating(i, 3 - player, depth + 1));
-                if (best != int.MinValue) result = best;
+                    if (board[i] == 0) best = Math.Max(best, TicMoveRating(i, 3 - player, depth + 1));
+                // The opponent chooses their strongest reply. Negate only after that choice.
+                if (best != int.MinValue) result = -best;
             }
             board[cell] = 0;
             return result;

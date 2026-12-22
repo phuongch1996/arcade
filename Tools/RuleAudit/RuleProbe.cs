@@ -21,6 +21,13 @@ public static class RuleProbe {
             File.AppendAllText("Rules.result",game+" "+(ok?"PASS":"FAIL")+"\n");}
         catch(Exception e){File.AppendAllText("Rules.result",game+" FAIL "+e+"\n");}
     }
+    if(Array.IndexOf(Environment.GetCommandLineArgs(),"-checkAudio")>=0) {
+        try { a.CheckAudio(); File.AppendAllText("Rules.result","Audio PASS\n"); }
+        catch(Exception e) {
+            File.AppendAllText("Rules.result","Audio FAIL "+e+"\n");
+            Debug.LogException(e); EditorApplication.Exit(1); return;
+        }
+    }
     Debug.Log("LOGIC "+passed);EditorApplication.Exit(passed==Arcade.GameCount?0:1);
  }
 }

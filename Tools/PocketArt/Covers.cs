@@ -1,23 +1,31 @@
 using System;
 public static partial class PocketArt {
+    public static void HomeSet(string path){
+        folder=path;
+        System.Globalization.CultureInfo.CurrentCulture=System.Globalization.CultureInfo.InvariantCulture;
+        Covers();
+    }
+
     static void Covers(){
+        PuzzleCovers();
+        ArcadeCovers();
         Icon("Game2048",()=>{
-            G(37,51,1,-17,()=>{R(-23,-29,46,58,9,blue,ink);Text("2",0,0,34,white);});
-            G(79,56,1,17,()=>{R(-22,-27,44,54,9,scarlet,ink);Text("4",0,0,34,white);});
-            R(20,57,80,49,12,ink,ink,3);R(20,54,80,48,12,gold,white,2);
-            Text("2048",60,78,29,ink);Twinkle(62,19,10,white);Twinkle(12,61,6,aqua);
+            G(34,38,1,-12,()=>Square(0,0,43,blue,"2",white));
+            G(77,42,1,12,()=>Square(0,0,43,scarlet,"4",white));
+            R(17,62,84,46,10,ink,ink,3);R(17,59,84,46,10,gold,white,2);
+            Text("2048",59,82,29,ink);Twinkle(58,15,9,white);Twinkle(10,60,6,aqua);
         });
         Icon("Arrows",()=>{
-            L("M18 81V49Q18 34 32 34H62",aqua,13);
-            P("M53 16L79 34 53 52Z",aqua);
-            L("M100 44V69Q100 84 87 84H53",scarlet,13);
-            P("M61 66L35 84 61 102Z",scarlet);
+            P("M11 81V49Q11 27 32 27H53V15L80 34 53 53V41H33Q25 41 25 49V81A7 7 0 0 1 11 81Z",aqua);
+            P("M107 44V69Q107 91 86 91H61V103L34 84 61 65V77H85Q93 77 93 69V44A7 7 0 0 1 107 44Z",scarlet);
             D(18,81,4,white);D(100,44,4,white);Twinkle(80,62,8,gold);
         });
         Icon("Balloon",()=>{
-            L("M32 60 Q61 80 50 107 M64 55Q60 83 50 106 M87 76L50 107",cream,2);
-            Balloon(32,46,-18,aqua);Balloon(86,58,17,gold);Balloon(60,34,3,scarlet);
-            G(61,39,.58,-10,()=>Bolt(white));Twinkle(26,13,7,gold);Twinkle(99,88,7,white);
+            Balloon(29,55,-19,aqua);Balloon(88,58,16,plum);Balloon(58,33,1,scarlet);
+            Line(58,83,58,107,gold,6);
+            P("M58 61L45 89 58 84 71 89Z",gold,ink,2);
+            L("M37 88L34 96 M81 88L84 96",white,3);
+            Twinkle(23,18,8,gold);
         });
         Icon("Rhythm",()=>{
             L("M20 69V54Q20 19 57 19Q96 19 96 55V71",plum,12);
@@ -27,33 +35,43 @@ public static partial class PocketArt {
             G(58,71,1,0,()=>Note(gold));Twinkle(18,26,7,white);
         });
         Icon("Bounce",()=>{
-            R(8,88,41,18,6,blue);R(71,71,40,35,6,plum);R(71,71,40,9,4,aqua);
+            R(8,88,41,18,6,blue);R(71,71,40,35,6,blue);R(71,71,40,9,4,aqua);
             L("M23 82 L16 76 32 70 18 64 34 58",gold,4);
             G(44,41,1.08,-18,()=>Buddy(scarlet,false));D(75,33,3,white);D(84,40,3,white);D(90,51,3,white);
         });
         Icon("BubbleShooter",()=>{
-            Pearl(30,39,18,plum);Pearl(63,28,18,scarlet);Pearl(86,55,17,aqua);Pearl(49,59,17,gold);
-            G(62,92,1,-24,()=>{R(-14,-19,28,34,7,blue,ink);R(-18,-22,36,11,5,aqua,ink,2);});
-            R(36,96,53,11,5,plum,ink);D(62,94,12,blue,ink);D(62,94,6,white);Twinkle(22,80,8,white);
+            Pearl(22,28,14,plum);Pearl(50,25,14,scarlet);Pearl(78,27,14,aqua);
+            Pearl(36,51,14,gold);Pearl(64,49,14,aqua);
+            G(94,96,1,-32,()=>{
+                Line(0,-13,0,-32,aqua,5);
+                P("M0 -39L-10 -25 0 -28 10 -25Z",aqua);
+                Pearl(0,0,15,aqua);
+            });
+            Pearl(62,101,10,scarlet);Twinkle(25,86,10,white);
         });
         Icon("Coreball",()=>{
-            for(int i=0;i<7;i++){
-                G(59,56,1,24+i*45,()=>{Line(0,0,0,-41,cream,4);D(0,-42,7,i%2==0?gold:aqua,ink,2);});
-            }
-            D(59,56,26,scarlet,ink);D(59,56,17,null,white,3);D(59,56,7,gold,ink,2);
-            Line(59,86,59,107,white,4);D(59,105,8,gold,ink,2);
+            for(int i=-3;i<=3;i++)
+                G(57,54,1,i*46,()=>{Line(0,0,0,-40,cream,3.5);D(0,-40,7,i%2==0?gold:aqua,ink,2);});
+            D(57,54,23,scarlet,ink);D(57,54,19,null,shine,1.8);
+            Text("13",57,54,22,white);
+            Line(57,84,57,108,white,4);D(57,105,8,gold,ink,2);
         });
         Icon("Dino",()=>{
-            D(53,58,43,"FCF800:FC6200");L("M8 87H48 M15 97H42",gold,4);
-            G(62,62,1.07,-6,()=>Dinos(false));L("M25 83L9 78 13 89 5 95 28 95",scarlet,5);
-            Twinkle(16,30,7,white);
+            D(53,59,42,"FCF800:FC6200");
+            L("M10 80H27 M6 89H30 M16 98H34",scarlet,5);
+            G(60,62,1.07,-5,()=>{
+                Dinos(false);
+                P("M-32 -23Q-31 -46 -15 -46H11Q21 -46 24 -27L33 -24V-21H-32Z",scarlet,ink,2.5);
+                Line(-13,-22,34,-22,gold,4);Twinkle(2,-34,8,white);
+            });
+            Twinkle(14,32,7,white);
         });
         Icon("DotsAndBoxes",()=>{
-            G(56,64,.95,-5,()=>{
+            G(55,64,1,5,()=>{
                 R(-36,-36,36,36,6,scarlet);R(0,0,36,36,6,aqua);
                 for(int i=-36;i<=36;i+=36){Line(i,-36,i,36,cream,4);Line(-36,i,36,i,cream,4);}
                 for(int i=-36;i<=36;i+=36)for(int j=-36;j<=36;j+=36)D(i,j,6,gold,ink,2);
-                G(-18,-18,.46,0,()=>Heart(white));Twinkle(18,18,11,white);
+                Twinkle(-18,-18,10,white);Twinkle(18,18,10,white);
             });
         });
         Icon("FallDown",()=>{
@@ -62,15 +80,17 @@ public static partial class PocketArt {
             L("M40 91L48 99 56 91",white,4);
         });
         Icon("FreeCell",()=>{
-            Card(45,57,-17,plum,()=>G(-3,0,.85,0,()=>Spade(white)));
-            Card(68,68,9,blue,()=>Crown());
-            G(29,85,.69,-15,()=>{D(0,0,27,gold,ink);P("M0 -17L13 0 0 17 -13 0Z",scarlet,ink,2);});
+            // Four reserve cells distinguish this game from Klondike and Spider.
+            for(int i=0;i<4;i++)R(9+21*i,10,17,22,4,i==0?gold:deep,i==0?white:aqua,2);
+            G(17.5,21,.34,0,()=>Spade(ink));
+            G(36,72,.8,-12,()=>Card(0,0,0,plum,()=>G(0,0,1,0,()=>Heart(white))));
+            G(76,74,.8,9,()=>Card(0,0,0,blue,Crown));
         });
         Icon("FruitMerge",()=>{
             G(38,44,.95,-13,()=>Berry(scarlet));G(77,71,1.14,15,()=>Berry(gold));Twinkle(26,87,9,white);
         });
         Icon("Gomoku",()=>{
-            R(13,22,90,86,14,"550DCA:272853",plum,3);
+            R(12,23,87,85,14,"304E99:272853",ocean,3);
             for(int i=0;i<5;i++){Line(24,28+i*17,92,28+i*17,"8E9ECD",2);Line(24+i*17,28,24+i*17,96,"8E9ECD",2);}
             for(int i=0;i<5;i++)Pearl(24+17*i,28+17*i,9,scarlet);
             Pearl(24,62,9,gold);Pearl(41,79,9,gold);Pearl(58,96,9,gold);Pearl(75,45,9,gold);
@@ -82,13 +102,17 @@ public static partial class PocketArt {
             D(55,44,7,cream);G(38,82,.8,0,()=>Kid(false,false));G(78,84,.79,0,()=>Kid(true,false));
         });
         Icon("Horse",()=>{
-            D(52,57,42,blue);L("M10 70H34 M12 81H35 M24 92H45",aqua,4);
-            G(60,60,1.05,0,()=>HorseHead());Twinkle(19,22,9,gold);
+            D(54,55,40,blue);
+            G(64,56,1.02,0,()=>HorseHead());Twinkle(19,22,8,gold);
+            G(33,87,1,-10,()=>{
+                R(-20,-20,40,40,8,scarlet,ink);
+                L("M-8 -10C-24 18 24 18 8 -10 M-12 -10H-5 M5 -10H12",white,5);
+            });
         });
         Icon("Klondike",()=>{
-            Card(44,58,-18,scarlet,()=>G(-2,-8,.9,0,()=>Heart(white)));
-            Card(70,68,9,cream,()=>{G(0,5,1,0,()=>Spade(ink));Text("A",-13,-23,14,ink);});
-            Twinkle(59,15,8,gold);Twinkle(31,93,8,gold);
+            Card(42,58,-13,scarlet,()=>G(-7,-10,.8,0,()=>Heart(white)));
+            Card(75,69,8,cream,()=>{G(0,5,1,0,()=>Spade(ink));Text("A",-13,-23,14,ink);});
+            Twinkle(62,14,8,gold);Twinkle(28,98,8,gold);
         });
         Icon("SlidingPuzzle",()=>{
             Pearl(38,50,29,red);G(38,50,.9,0,()=>Fire(white));

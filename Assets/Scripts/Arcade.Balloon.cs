@@ -12,6 +12,7 @@ namespace PocketArcade
         private const float BalloonArrowSpeed = 1780, BalloonArrowLength = 46, BalloonHitDistance = 32;
         private readonly List<RectTransform> balloonColumn = new();
         private RectTransform balloonArrow, balloonGuide, balloonLauncher;
+        private float nextBalloonSound;
         private float balloonClock, balloonBaseY, balloonTip, balloonViewY, balloonPhase;
         private int balloonFirst, balloonNextHit, balloonBest;
         private bool balloonFired;
@@ -19,7 +20,7 @@ namespace PocketArcade
         private void StartBalloon()
         {
             balloonColumn.Clear();
-            balloonClock = 0;
+            balloonClock = nextBalloonSound = 0;
             balloonPhase = (float)random.NextDouble() * Mathf.PI * 2;
             balloonBest = PlayerPrefs.GetInt(LevelScoreKey());
 
@@ -73,7 +74,6 @@ namespace PocketArcade
             if (ended || balloonFired || GameplayPaused) return;
             balloonFired = true;
             balloonNextHit = balloonFirst;
-            PlayGameSound("whoosh", .52f);
         }
 
         private void TickBalloon()
@@ -111,13 +111,22 @@ namespace PocketArcade
                 }
                 if (score > previousScore)
                 {
-                    PlayGameSound("pop", .46f);
+                    if (balloonClock >= nextBalloonSound)
+                    {
+                        PlayGameSound("pop", .46f, .6f + (score - 1f) / Mathf.Max(1, level.count - 1));
+                        nextBalloonSound = balloonClock + .05f;
+                    }
                     DrawBalloonStatus();
                 }
             }
 
+            bool escaped = false;
             while (balloonFirst < balloonColumn.Count && BalloonSlotY(balloonFirst) < BalloonDeadline)
+            {
+                if (balloonColumn[balloonFirst] != null) escaped = true;
                 balloonFirst++;
+            }
+            if (escaped) PlayGameSound("slide_down", .45f, .8f);
 
             bool complete = balloonFired ? balloonNextHit == balloonColumn.Count : balloonFirst == balloonColumn.Count;
             DrawBalloonBoard();

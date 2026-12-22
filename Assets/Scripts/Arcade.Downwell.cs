@@ -73,7 +73,7 @@ namespace PocketArcade
             checkbox.sizeDelta = Vector2.one*43;
             checkbox.anchoredPosition = new Vector2(9,1);
             void Refresh() => SetButtonIcon(toggle,endless ? "UI/checkbox_on_48" : "UI/checkbox_off_l_48");
-            toggle.onClick.AddListener(() => { endless = !endless; Refresh(); });
+            toggle.onClick.AddListener(() => { PlayGameSound("click", .35f); endless = !endless; Refresh(); });
             Refresh();
             DotActionStyle(Button(Row(body,68),"Start",() =>
             {
@@ -241,7 +241,7 @@ namespace PocketArcade
                 ledge.visited = true;
                 ledge.view.GetComponent<Image>().color = DotBlue;
                 score++;
-                PlayGameSound("click",.55f);
+                PlayGameSound("pop",.55f);
                 BurstWell();
             }
             if (rebound < 76)

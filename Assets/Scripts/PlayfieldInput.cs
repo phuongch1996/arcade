@@ -37,7 +37,8 @@ namespace PocketArcade
         private readonly HashSet<int> held = new();
         private int mousePresses;
         internal bool Holding => held.Count > 0 || mousePresses > 0;
-        private bool IsHeld(int id) => id == -1 ? mousePresses > 0 : held.Contains(id);
+        internal int PointerId { get; private set; }
+        internal bool IsHeld(int id) => id == -1 ? mousePresses > 0 : held.Contains(id);
         private bool Inside(Vector2 p) =>
             RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform,p,Camera);
 
@@ -56,7 +57,7 @@ namespace PocketArcade
                     if (Inside(position)) Begin(id,position);
                     break;
                 case Simulation.TouchPhase.Moved:
-                    if (IsHeld(id) && EnabledForPlay()) Move?.Invoke(position);
+                    MovePointer(id,position);
                     break;
                 case Simulation.TouchPhase.Ended:
                     End(id,position);
@@ -83,7 +84,7 @@ namespace PocketArcade
 
         public void OnDrag(PointerEventData data)
         {
-            if (!simulatorInput && IsHeld(data.pointerId) && EnabledForPlay()) Move?.Invoke(data.position);
+            if (!simulatorInput) MovePointer(data.pointerId,data.position);
         }
 
         public void OnPointerUp(PointerEventData data)
@@ -95,12 +96,20 @@ namespace PocketArcade
             End(data.pointerId,data.position);
         }
 
+        private void MovePointer(int id,Vector2 position)
+        {
+            if (!IsHeld(id) || !EnabledForPlay()) return;
+            PointerId = id;
+            Move?.Invoke(position);
+        }
+
         private void Begin(int id,Vector2 position)
         {
             if (!EnabledForPlay()) return;
             // uGUI can report the next mouse down before the previous up.
             if (id == -1) mousePresses++;
             else held.Add(id);
+            PointerId = id;
             Press?.Invoke(position);
         }
 
@@ -109,6 +118,7 @@ namespace PocketArcade
             if (!IsHeld(id)) return;
             if (id == -1) mousePresses--;
             else held.Remove(id);
+            PointerId = id;
             if (EnabledForPlay()) Release?.Invoke(position);
         }
 
@@ -165,7 +175,7 @@ namespace PocketArcade
             var p = new Vector2(e.mousePosition.x,Screen.height-e.mousePosition.y);
             if (e.rawType == EventType.MouseDrag)
             {
-                if (IsHeld(-1) && EnabledForPlay()) Move?.Invoke(p);
+                MovePointer(-1,p);
                 return;
             }
             bool down = e.rawType == EventType.MouseDown;

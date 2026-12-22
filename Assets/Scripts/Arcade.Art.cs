@@ -12,7 +12,7 @@ namespace PocketArcade
         private static bool HasPocketArt(Game game) => game is
             Game.Game2048 or Game.Arrows or Game.Balloon or Game.Rhythm or Game.Bounce or Game.BubbleShooter or
             Game.Coreball or Game.Dino or Game.DotsAndBoxes or Game.FallDown or Game.FreeCell or Game.FruitMerge or
-            Game.Gomoku or Game.Headcount or Game.Horse or Game.Klondike or Game.SlidingPuzzle;
+            Game.Gomoku or Game.Headcount or Game.Horse or Game.Klondike or Game.SlidingPuzzle or Game.Snake or Game.Spider;
 
         // Resolve before caching so switching games cannot leak a toolbar style into other modes.
         private Sprite LoadArt(string key)
@@ -96,6 +96,7 @@ namespace PocketArcade
             screenBackdrop = root.gameObject.AddComponent<Image>();
             screenBackdrop.raycastTarget = false;
 
+            CreateHomeScene(root);
             libraryBackdrop = Element("Library backdrop", root);
             Stretch(libraryBackdrop);
             // Keep animated geometry separate from the scrollable library.
@@ -110,6 +111,7 @@ namespace PocketArcade
                 fade.blocksRaycasts = false;
             }
             BindBackdropIcons();
+            homeHorizon.transform.SetAsLastSibling();
         }
 
         private void BindBackdropIcons()
@@ -143,7 +145,8 @@ namespace PocketArcade
                 rect.anchoredPosition = Vector2.Scale(half, edge) * (1.27f * distance);
                 rect.localScale = Vector3.one * (scale * (.09f + distance * 1.24f));
                 rect.localRotation = Quaternion.Euler(0, 0, (i % 2 == 0 ? 1 : -1) * (t * 38 - 13));
-                fade.alpha = Mathf.SmoothStep(0, .29f, t * 2.2f) * Mathf.SmoothStep(0, 1, (1 - t) * 10);
+                float clearHorizon = Mathf.Clamp01((.82f - Mathf.Abs(rect.anchoredPosition.y) / Mathf.Max(1, half.y)) * 4);
+                fade.alpha = Mathf.SmoothStep(0, .18f, t * 2.2f) * Mathf.SmoothStep(0, 1, (1 - t) * 10) * clearHorizon;
             }
         }
 
@@ -151,7 +154,12 @@ namespace PocketArcade
         {
             screenBackdrop.color = game ? Color.black : PageColor;
             libraryBackdrop.gameObject.SetActive(!game);
-            if (!game) AnimateHomeBackdrop(0);
+            homeSky.gameObject.SetActive(!game);
+            homeHorizon.gameObject.SetActive(!game);
+            if (game) return;
+            homeSky.color = ActivePalette.Sky;
+            SetArt(homeHorizon, ActivePalette.Scene, Color.white, false);
+            AnimateHomeBackdrop(0);
         }
 
         private void OnDestroy()
@@ -159,6 +167,7 @@ namespace PocketArcade
             foreach (Sprite sprite in sprites.Values)
                 if (sprite != null) Destroy(sprite);
             StopGameAudio();
+            if (fastPop != null) Destroy(fastPop);
         }
     }
 }

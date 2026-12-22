@@ -84,7 +84,6 @@ namespace PocketArcade
         {
             horseRunning = false;
             DrawHoofbeatTime();
-            PlayGameSound("lost");
             Finish("Game over", revive: () =>
             {
                 gamePauseButton.interactable = true;

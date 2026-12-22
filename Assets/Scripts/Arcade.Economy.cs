@@ -10,17 +10,9 @@ namespace PocketArcade
     {
         private ArcadeWallet wallet;
         private RectTransform shop, shopPanel, shopOptions, shopTabs;
-        private Text homeGold, homeTicket, shopBalance;
+        private Text homeGold, homeTicket;
         private readonly List<Action> refreshShopOptions = new();
         private float refreshShopAt;
-        private static readonly (string name, Color color)[] WalletThemes =
-        {
-            ("Classic", new Color32(31, 42, 60, 255)),
-            ("Midnight", new Color32(46, 31, 75, 255)),
-            ("Lagoon", new Color32(12, 53, 74, 255)),
-            ("Forest", new Color32(23, 57, 43, 255))
-        };
-        private Color PageColor => WalletThemes[Mathf.Clamp(wallet.ActiveTheme, 0, WalletThemes.Length - 1)].color;
         private string GoldBalance => $"{wallet.Count(Currency.Gold)}/{wallet.Capacity(Currency.Gold)}";
         private string TicketBalance => $"{(wallet.UnlimitedTickets ? "∞" : wallet.Count(Currency.Ticket).ToString())}/{wallet.Capacity(Currency.Ticket)}";
 
@@ -36,56 +28,133 @@ namespace PocketArcade
             homeTicket = ticket.GetComponentInChildren<Text>();
         }
 
+        private const string ShopArt = "Pocket/Shop/";
+        private const int ThemePrice = 200;
+        private Color ShopNavy => ActivePalette.Panel;
+        private static readonly Color ShopText = new Color32(198, 218, 245, 255);
+        private Text shopGold, shopTickets;
+        private ScrollRect shopScroll;
+        private int shopTab;
+        private bool WideShop => inGame && UsesLandscape(current);
+
+        private Image ShopPicture(Transform parent, string key, float side)
+        {
+            var picture = Art(parent, ShopArt + key);
+            Size(picture.rectTransform, side, side);
+            return picture;
+        }
+
+        private RectTransform ShopRow(Transform parent, float height, int inset = 0)
+        {
+            var row = Row(parent, height);
+            var layout = row.GetComponent<HorizontalLayoutGroup>();
+            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.padding = new RectOffset(inset, inset, 0, 0);
+            layout.spacing = 12;
+            return row;
+        }
+
+        private static void ShopFill(RectTransform item, float height = -1)
+        {
+            Size(item, 0, height);
+            item.GetComponent<LayoutElement>().flexibleWidth = 1;
+        }
+
+        private static void FitShopText(Text text)
+        {
+            text.resizeTextForBestFit = true;
+            text.resizeTextMaxSize = text.fontSize;
+            text.resizeTextMinSize = 17;
+        }
+
+        private Text ShopBalance(Transform parent, string icon, Color color)
+        {
+            var row = ShopRow(parent, 68, 18);
+            ShopFill(row, 68);
+            var surface = row.gameObject.AddComponent<Image>();
+            StyleFrame(surface, ShopNavy);
+            BindTheme(surface, ThemePart.Panel);
+            ShopPicture(row, icon, 54);
+            var text = Label(row, "", 30, 52, color);
+            text.fontStyle = FontStyle.Bold;
+            ShopFill(text.rectTransform, 52);
+            FitShopText(text);
+            return text;
+        }
+
         private void OpenShop(int tab)
         {
             if (shop != null) return;
             if (playInput != null) playInput.Cancel();
-            shop = Element("Wallet shop", page);
             PauseRhythm();
-            shop.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            // Cover the entire display, even when the game page is narrower than the canvas.
+            shop = Element("Wallet shop", canvas.transform);
             Stretch(shop);
-            shop.gameObject.AddComponent<Image>().color = new Color32(13, 18, 31, 232);
-            shopPanel = Stack(shop, new RectOffset(20, 20, 20, 16), 10);
+            shop.gameObject.AddComponent<Image>().color = new Color32(6, 10, 26, 210);
+            var margins = new RectOffset(20, 20, 18, 20);
+            if (WideShop)
+            {
+                shopPanel = ShopRow(shop, 0);
+                var layout = shopPanel.GetComponent<HorizontalLayoutGroup>();
+                layout.padding = margins;
+                layout.childForceExpandHeight = true;
+            }
+            else shopPanel = Stack(shop, margins, 14);
+            shopPanel.anchorMin = shopPanel.anchorMax = new Vector2(.5f, .5f);
             var frame = shopPanel.gameObject.AddComponent<Image>();
-            StyleFrame(frame, PageColor);
-            frame.raycastTarget = false;
+            StyleFrame(frame, PageColor, .88f);
+            BindTheme(frame, ThemePart.Surface);
+            var shadow = frame.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color32(2, 7, 20, 165);
+            shadow.effectDistance = Vector2.down * 8;
 
-            var heading = Row(shopPanel, 54);
-            Label(heading, "Shop", 38, -1, Ink, TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
-            var close = Button(heading, "Close", CloseShop, AmberTheme, 24, icon: "UI/cross_48");
-            Size((RectTransform)close.transform, 155, -1);
-            heading.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            heading.GetChild(0).gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            var header = Stack(shopPanel, null, 14);
+            if (WideShop)
+            {
+                Size(header, 304, -1);
+                header.GetComponent<LayoutElement>().flexibleWidth = 0;
+                header.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            }
+            var heading = ShopRow(header, 78);
+            ShopPicture(heading, "Store", 78);
+            var title = Label(heading, "Shop", 46, 72, Ink, TextAnchor.MiddleLeft);
+            title.fontStyle = FontStyle.Bold;
+            ShopFill(title.rectTransform, 72);
+            HeaderIcon(heading, "Close shop", "Pocket/UI/cross_48", AmberTheme, CloseShop);
 
-            shopBalance = Label(shopPanel, "", 25, 48, Ink);
-            shopTabs = Row(shopPanel, 52);
+            var balances = WideShop ? Stack(header, null, 12) : ShopRow(header, 68);
+            shopGold = ShopBalance(balances, "Gold", Gold);
+            shopTickets = ShopBalance(balances, "Ticket", new Color32(255, 155, 207, 255));
+            shopTabs = WideShop ? Stack(header, null, 12) : ShopRow(header, 78);
             var viewport = Element("Shop viewport", shopPanel);
             viewport.gameObject.AddComponent<RectMask2D>();
             viewport.gameObject.AddComponent<Image>().color = Color.clear;
-            Size(viewport, -1, 0);
+            ShopFill(viewport, 0);
             viewport.GetComponent<LayoutElement>().flexibleHeight = 1;
-            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
-            scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.viewport = viewport;
-            shopOptions = Stack(viewport, new RectOffset(0, 0, 2, 5), 10);
+            shopScroll = viewport.gameObject.AddComponent<ScrollRect>();
+            shopScroll.horizontal = false;
+            shopScroll.movementType = ScrollRect.MovementType.Clamped;
+            shopScroll.viewport = viewport;
+            shopOptions = Stack(viewport, new RectOffset(0, 0, 2, 6), WideShop ? 8 : 12);
             shopOptions.anchorMin = Vector2.up;
             shopOptions.anchorMax = Vector2.one;
             shopOptions.pivot = new Vector2(.5f, 1);
             shopOptions.sizeDelta = Vector2.zero;
-            shopOptions.anchoredPosition = Vector2.zero;
             shopOptions.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            scroll.content = shopOptions;
+            shopScroll.content = shopOptions;
 
+            FitPageSafeArea();
             ShowShopTab(tab);
-            UpdateWalletShop();
         }
 
         private void CloseShop()
         {
             shop.gameObject.SetActive(false);
             Destroy(shop.gameObject);
-            shop = null;
+            shop = shopPanel = shopOptions = shopTabs = null;
+            shopScroll = null;
+            shopGold = shopTickets = null;
             ResumeRhythm();
             refreshShopOptions.Clear();
             RefreshWalletLabels();
@@ -96,16 +165,21 @@ namespace PocketArcade
             if ((current is Game.Dino or Game.FallDown or Game.FruitMerge) && ended && gameResult != null) RefreshResultBalances();
             if (homeGold != null) homeGold.text = GoldBalance;
             if (homeTicket != null) homeTicket.text = TicketBalance;
-            if (shopBalance != null)
-                shopBalance.text = $"Gold {GoldBalance}     Ticket {TicketBalance}";
+            if (shopGold != null) shopGold.text = GoldBalance;
+            if (shopTickets != null) shopTickets.text = TicketBalance;
         }
 
         private void UpdateWalletShop()
         {
             if (shop == null) return;
             int bottom = page.GetComponent<VerticalLayoutGroup>().padding.bottom;
-            shopPanel.offsetMin = new Vector2(10, bottom + 8);
-            shopPanel.offsetMax = new Vector2(-10, -8);
+            // Keep the lower 11% clear. Only the offers scroll on short screens.
+            var center = page.TransformPoint(page.rect.center + Vector2.up * (bottom * .5f));
+            var local = shop.InverseTransformPoint(center);
+            shopPanel.anchoredPosition = new Vector2(local.x, local.y);
+            // Stable tab positions. Header + five offers and a bonus strip fit in 1080 units.
+            shopPanel.sizeDelta = new Vector2(Mathf.Min(WideShop ? 992 : 676, page.rect.width - 28),
+                Mathf.Min(1080, page.rect.height - bottom - 32));
             if (Time.unscaledTime < refreshShopAt) return;
             RefreshWalletLabels();
             foreach (var refresh in refreshShopOptions) refresh();
@@ -114,90 +188,197 @@ namespace PocketArcade
 
         private void ShowShopTab(int tab)
         {
+            themeViews.RemoveAll(view => view.image == null);
+            shopTab = tab;
             Clear(shopTabs);
             Clear(shopOptions);
             refreshShopOptions.Clear();
             string[] tabs = { "Gold", "Tickets", "Themes" };
-            string[] icons = { "UI/coin_48", "UI/ticket_48", "UI/palette_48" };
+            string[] icons = { "Gold", "Ticket", "Palette" };
+            Color[] colors = { AmberTheme, SkyTheme, GrapeTheme };
             for (int i = 0; i < tabs.Length; i++)
             {
                 int selected = i;
-                Button(shopTabs, tabs[i], () => ShowShopTab(selected), i == tab ? Accent : Panel, 24, ButtonKind.Tab, icons[i]);
-            }
-            shopOptions.anchoredPosition = Vector2.zero;
-            if (tab == 2)
-            {
-                for (int i = 0; i < WalletThemes.Length; i++)
+                bool active = i == tab;
+                var button = Button(shopTabs, tabs[i], () => ShowShopTab(selected),
+                    active ? colors[i] : ShopNavy, 26, active ? ButtonKind.Tab : ButtonKind.Piece, ShopArt + icons[i]);
+                ShopFill((RectTransform)button.transform, 78);
+                if (!active)
                 {
-                    int theme = i;
-                    ShopOffer(WalletThemes[i].name, i == 0 ? "Default cabinet" : "Cabinet color • 200 Gold",
-                        () => wallet.ActiveTheme == theme ? "Equipped" : wallet.OwnsTheme(theme) ? "Equip" : "Buy",
-                        () => wallet.ActiveTheme != theme && (wallet.OwnsTheme(theme) || wallet.Count(Currency.Gold) >= 200),
-                        () =>
-                        {
-                            if (!wallet.SelectTheme(theme, 200)) return false;
-                            UpdateScreenBackdrop(inGame);
-                            shopPanel.GetComponent<Image>().color = PageColor;
-                            return true;
-                        }, "UI/palette_48");
+                    StyleFrame(button.image, ShopNavy);
+                    BindTheme(button.image, ThemePart.Panel);
                 }
+                var icon = (RectTransform)button.transform.Find("Button icon");
+                icon.sizeDelta = Vector2.one * 51;
+                icon.anchoredPosition = new Vector2(WideShop ? 45 : 11, active ? 3 : 0);
+                var label = button.GetComponentInChildren<Text>();
+                label.fontStyle = FontStyle.Bold;
+                label.rectTransform.offsetMin = new Vector2(60, active ? 5 : 0);
+                label.rectTransform.offsetMax = new Vector2(-7, 0);
+                FitShopText(label);
             }
-            else
-            {
-                Currency currency = tab == 0 ? Currency.Gold : Currency.Ticket;
-                string icon = icons[tab];
-                ShopOffer("Daily free", $"+{ArcadeWallet.FreeReward(currency)} {currency}",
-                    () => wallet.Full(currency) ? "Full" : wallet.FreeAvailable(currency) ? "Claim" : "Tomorrow",
-                    () => wallet.FreeAvailable(currency), () => wallet.ClaimFree(currency), icon);
-                ShopOffer("Offline bonus", $"+{ArcadeWallet.BonusReward(currency)} {currency}",
-                    () => BonusLabel(currency), () => wallet.BonusAvailable(currency),
-                    () => wallet.ClaimBonus(currency), icon);
-                ShopOffer("Daily chest", "+100 Gold and +5 Ticket",
-                    () => wallet.ChestAvailable ? "Open" : "Unavailable", () => wallet.ChestAvailable,
-                    wallet.ClaimChest, "UI/chest_72");
-                if (currency == Currency.Ticket)
-                    Label(shopOptions, "Use all 3 daily Ticket bonuses to unlock ∞ for the day.", 20, 43, Muted);
-                ShopOffer("Exchange", tab == 0 ? "1 Ticket → 25 Gold" : "50 Gold → 1 Ticket",
-                    () => "Exchange", () => wallet.CanExchange(currency), () => wallet.Exchange(currency), icons[1 - tab]);
-                ShopOffer("Expand wallet", tab == 0 ? "+100 capacity • 100 Gold" : "+1 capacity • 100 Gold",
-                    () => "Expand", () => wallet.CanExpand(currency), () => wallet.Expand(currency), "UI/expand_72");
-            }
+            if (tab == 2) ShopThemes();
+            else ShopCurrency(tab == 0 ? Currency.Gold : Currency.Ticket);
+
+            shopScroll.StopMovement();
+            shopOptions.anchoredPosition = Vector2.zero;
             refreshShopAt = 0;
+            UpdateWalletShop();
         }
 
-        private string BonusLabel(Currency currency)
+        private void ShopCurrency(Currency currency)
+        {
+            bool gold = currency == Currency.Gold;
+            string key = currency.ToString();
+            string unit = gold ? "Gold" : "Ticket";
+            ShopOffer("Gift" + key, "Daily gift", $"+{ArcadeWallet.FreeReward(currency)} {unit}",
+                LimeTheme, () => wallet.FreeAvailable(currency) ? ("Claim", ShopArt + "Claim", true) : DailyUnavailable(wallet.Full(currency)),
+                () => wallet.ClaimFree(currency));
+            ShopOffer("Bonus" + key, "Offline bonus", $"+{ArcadeWallet.BonusReward(currency)} {(gold ? "Gold" : "Tickets")}",
+                LimeTheme, () => BonusAction(currency),
+                () => wallet.ClaimBonus(currency));
+            if (!gold)
+            {
+                var hint = ShopRow(shopOptions, 76, 14);
+                StyleFrame(hint.gameObject.AddComponent<Image>(), new Color32(65, 46, 106, 255));
+                ShopPicture(hint, "Unlimited", 64);
+                var text = Label(hint, "", 23, 62, Ink, TextAnchor.MiddleLeft);
+                ShopFill(text.rectTransform, 62);
+                FitShopText(text);
+                var count = Label(hint, "", 26, 50, Gold);
+                count.fontStyle = FontStyle.Bold;
+                Size(count.rectTransform, 64, 50);
+                refreshShopOptions.Add(() =>
+                {
+                    text.text = wallet.UnlimitedTickets ? "Unlimited tickets active today" :
+                        "Claim 3 bonuses to unlock unlimited tickets for the day";
+                    count.text = $"{3 - wallet.BonusRemaining(currency)}/3";
+                });
+            }
+            ShopOffer("Chest", "Daily chest", "+100 Gold  +5 Tickets",
+                AmberTheme, () => wallet.ChestAvailable ? ("Open", ShopArt + "Open", true) :
+                    DailyUnavailable(wallet.Full(Currency.Gold) && wallet.Full(Currency.Ticket)), wallet.ClaimChest);
+            ShopOffer("To" + key, "Exchange", gold ? "1 Ticket → 25 Gold" : "50 Gold → 1 Ticket",
+                SkyTheme, () => PurchaseAction("Exchange", "Trade", wallet.CanExchange(currency)), () => wallet.Exchange(currency));
+            ShopOffer("Expand" + key, "Expand wallet", gold ? "+100 slots • 100 Gold" : "+1 slot • 100 Gold",
+                GrapeTheme, () => PurchaseAction("Expand", "Plus", wallet.CanExpand(currency)), () => wallet.Expand(currency));
+        }
+
+        private static (string, string, bool) PurchaseAction(string label, string glyph, bool available) =>
+            (label, ShopArt + (available ? glyph : "Lock"), available);
+
+        private static (string, string, bool) DailyUnavailable(bool full) =>
+            full ? ("Full", ShopArt + "Lock", false) : ("Tomorrow", "Pocket/UI/stopwatch_48", false);
+
+        private (string, string, bool) BonusAction(Currency currency)
         {
             int left = wallet.BonusRemaining(currency);
-            if (left == 0) return currency == Currency.Ticket ? "∞ active" : "Tomorrow";
-            if (wallet.Full(currency)) return "Full";
+            if (left == 0) return currency == Currency.Ticket
+                ? ("∞ active", "Pocket/UI/tick_48", false) : DailyUnavailable(false);
+            if (wallet.Full(currency)) return DailyUnavailable(true);
             var wait = wallet.BonusWait(currency);
-            return wait.TotalSeconds > 0 ? $"{(int)wait.TotalMinutes:00}:{wait.Seconds:00}" : $"Claim ({left})";
+            return wait.TotalSeconds > 0
+                ? ($"{(int)wait.TotalMinutes:00}:{wait.Seconds:00}", "Pocket/UI/stopwatch_48", false)
+                : ($"Claim ({left})", ShopArt + "Claim", wallet.BonusAvailable(currency));
         }
 
-        private void ShopOffer(string title, string description, Func<string> label, Func<bool> enabled,
-            Func<bool> apply, string icon)
+        private delegate (string label, string icon, bool enabled) ShopActionState();
+
+        private void ShopOffer(string icon, string title, string description, Color color,
+            ShopActionState state, Func<bool> apply)
         {
-            var row = Row(shopOptions, 84);
-            row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            var caption = Stack(row, new RectOffset(8, 0, 7, 0), 1);
-            caption.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
-            Label(caption, title, 25, 35, Ink, TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
-            Label(caption, description, 21, 32, Muted, TextAnchor.MiddleLeft);
-            var button = Button(row, label(), () =>
+            float height = WideShop ? (shopTab == 0 ? 104 : 88) : (shopTab == 0 ? 144 : 126);
+            var row = ShopRow(shopOptions, height, 14);
+            row.name = title;
+            StyleFrame(row.gameObject.AddComponent<Image>(), Color.Lerp(PageColor, ShopNavy, .72f));
+            ShopPicture(row, icon, WideShop ? 80 : 106);
+            var caption = Stack(row, null, 3);
+            ShopFill(caption, 86);
+            caption.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            var name = Label(caption, title, 29, 40, Ink, TextAnchor.MiddleLeft);
+            name.fontStyle = FontStyle.Bold;
+            FitShopText(name);
+            FitShopText(Label(caption, description, 23, 34, ShopText, TextAnchor.MiddleLeft));
+            ShopAction(row, color, state, apply);
+        }
+
+        private void ShopThemes()
+        {
+            float height = WideShop ? 273 : 377;
+            RectTransform row = null;
+            for (int i = 0; i < WalletThemes.Length; i++)
             {
-                if (apply())
+                if (i % 2 == 0) row = ShopRow(shopOptions, height);
+                int theme = i;
+                var preview = WalletThemes[theme];
+                string name = preview.Name;
+                var card = Stack(row, new RectOffset(10, 10, 8, 10), WideShop ? 2 : 5);
+                ShopFill(card, height);
+                card.name = name;
+                var layout = card.GetComponent<VerticalLayoutGroup>();
+                layout.childAlignment = TextAnchor.MiddleCenter;
+                layout.childForceExpandWidth = false;
+                var surface = card.gameObject.AddComponent<Image>();
+                StyleFrame(surface, preview.Base);
+                var border = surface.gameObject.AddComponent<Outline>();
+                border.effectDistance = new Vector2(2, -2);
+                // The thumbnail uses the same horizon artwork as the full-screen Home.
+                var landscape = Art(card, preview.Scene);
+                landscape.preserveAspect = true;
+                var thumbnail = landscape.rectTransform;
+                Size(thumbnail, 283, WideShop ? 102 : 107);
+                var heading = ShopRow(card, WideShop ? 40 : 54);
+                ShopPicture(heading, name, WideShop ? 38 : 52);
+                var title = Label(heading, name, 30, 40, Ink);
+                title.fontStyle = FontStyle.Bold;
+                var info = ShopRow(card, 34);
+                info.GetComponent<HorizontalLayoutGroup>().spacing = 4;
+                var currency = ShopPicture(info, "Gold", 32);
+                var price = Label(info, "", 23, 34, Gold);
+                refreshShopOptions.Add(() =>
                 {
-                    PlayGameSound("fill", .45f);
-                    RefreshWalletLabels();
-                    foreach (var refresh in refreshShopOptions) refresh();
-                }
-            }, SkyTheme, 23, icon: icon);
-            Size((RectTransform)button.transform, 214, -1);
+                    bool owned = wallet.OwnsTheme(theme);
+                    currency.gameObject.SetActive(!owned);
+                    price.text = theme == 0 ? "Default" : owned ? "Owned" : ThemePrice + " Gold";
+                    price.color = owned ? ShopText : Gold;
+                    border.effectColor = wallet.ActiveTheme == theme ? preview.Edge : ShopNavy;
+                });
+                ShopAction(card, LimeTheme,
+                    () =>
+                    {
+                        if (wallet.ActiveTheme == theme) return ("Equipped", "Pocket/UI/tick_48", false);
+                        if (wallet.OwnsTheme(theme)) return ("Equip", "Pocket/UI/tick_48", true);
+                        return PurchaseAction("Buy", "Cart", wallet.Count(Currency.Gold) >= ThemePrice);
+                    },
+                    () =>
+                    {
+                        if (!wallet.SelectTheme(theme, ThemePrice)) return false;
+                        ApplySelectedTheme();
+                        return true;
+                    });
+            }
+        }
+
+        private void ShopAction(Transform parent, Color color, ShopActionState state, Func<bool> apply)
+        {
+            var initial = state();
+            var button = Button(parent, initial.label, () =>
+            {
+                if (!apply()) return;
+                refreshShopAt = 0;
+                UpdateWalletShop();
+            }, color, 24, icon: initial.icon);
+            Size((RectTransform)button.transform, 182, WideShop ? 68 : 78);
             var text = button.GetComponentInChildren<Text>();
+            var symbol = button.transform.Find("Button icon").GetComponent<Image>();
+            symbol.rectTransform.sizeDelta = Vector2.one * 29;
+            text.rectTransform.offsetMin = new Vector2(44, 8);
             refreshShopOptions.Add(() =>
             {
-                button.interactable = enabled();
-                text.text = label();
+                var currentState = state();
+                button.interactable = currentState.enabled;
+                text.text = currentState.label;
+                SetArt(symbol, currentState.icon, Color.white);
             });
         }
 

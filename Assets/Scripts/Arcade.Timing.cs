@@ -42,6 +42,7 @@ namespace PocketArcade
         private AudioSource beatAudio;
         private AudioClip beatClip;
         private double beatStart, beatPausedAt;
+        private int beatCountdown;
         private int beatNext, beatHits, beatCombo, beatBest, beatTotal;
         private bool beatPlaying, beatPaused;
         private int rhythmDifficulty;
@@ -115,6 +116,7 @@ namespace PocketArcade
                 beatNotes.Add(new BeatNote { At = at, Lane = cell });
             }
             beatTotal = beatNotes.Count;
+            beatCountdown = 0;
             beatPlaying = true;
             PlayRhythmTrack(track.audio);
             tick = TickRhythm;
@@ -133,6 +135,7 @@ namespace PocketArcade
 
         private void StopGameAudio()
         {
+            if (metronome != null) metronome.Stop();
             if (beatAudio != null)
             {
                 beatAudio.Stop();
@@ -167,6 +170,13 @@ namespace PocketArcade
         {
             if (!beatPlaying) return;
             float now = BeatTime;
+            // Count down inside the song's lead-in, without delaying the chart.
+            int seconds = beatTotal == 0 ? 0 : Mathf.CeilToInt(beatNotes[0].At - now);
+            if (seconds > 0 && seconds <= 3 && seconds != beatCountdown)
+            {
+                beatCountdown = seconds;
+                PlayGameSound("pop", .48f);
+            }
             for (int id=0; id<BeatKeys.Length; id++)
                 if (Input.GetKeyDown(BeatKeys[id])) HitBeat(id);
             float approach = Mathf.Min(.78f, 72f / levelBook.rhythmTracks[level.content].bpm);
@@ -206,7 +216,7 @@ namespace PocketArcade
                 string key = BeatRankKey(level.content,rhythmDifficulty);
                 if (grade > Array.IndexOf(grades,PlayerPrefs.GetString(key,""))) PlayerPrefs.SetString(key,grades[grade]);
                 StopGameAudio();
-                Finish($"{grades[grade]}   {beatHits}/{beatTotal} notes   |   Max combo {beatBest}");
+                Finish($"{grades[grade]}   {beatHits}/{beatTotal} notes   |   Max combo {beatBest}", won: grade > 0);
                 return;
             }
             SetGameStatus(score.ToString(), $"Best {beatHigh}");
@@ -244,7 +254,6 @@ namespace PocketArcade
         private float wheelAngle, spinTarget;
         private int spinHits;
         private RectTransform spinPointer;
-        private RectTransform[] spinZones;
 
         private static Vector2 Around(float degrees, float radius)
         {
@@ -252,152 +261,302 @@ namespace PocketArcade
             return new Vector2(Mathf.Cos(radians), Mathf.Sin(radians)) * radius;
         }
 
+        private Image spinTime;
+        private RectTransform spinTargetArc;
+        private Text dialScore;
+        private float spinStop;
+        private float SpinLimit => level.endless ? level.seconds : Mathf.Max(.1f,level.seconds*Mathf.Pow(.99f,spinHits));
+
         private void StartSpin()
         {
-            MakeActionField(517);
-            timeLeft = level.seconds;
-            spinHits = 0;
-            wheelAngle = 0;
-            spinTarget = random.Next(360);
-            for (int i = 0; i < 30; i++)
-            {
-                var pos = Around(i * 12, 143);
-                Shape("Dial marker", Tile, 19, 19, pos.x, pos.y, "UI/circle_96");
-            }
-            spinZones = new RectTransform[5];
-            for (int i = 0; i < spinZones.Length; i++)
-                spinZones[i] = Shape("Goal zone", i == 2 ? Gold : Accent, 28, 28, 0, 0);
-            spinPointer = Shape("Pointer", Coral, 13, 84, 0, 0, "Pieces/ColorBar");
-            BindPlayInput(actionField,_ => TapSpin());
+            ArcadeBoard(662,700);
+            gameStatusPanel.gameObject.SetActive(false);
+            spinTime=RoundTimer();
+            spinHits=0;
+            spinStop=0;
+            timeLeft=SpinLimit;
+            wheelAngle=270;
+            spinTarget=90;
+            GraphicArc("Dial",OceanBlue,580,580,0,0,56);
+            var zone=GraphicArc("Scoring arc",IceBlue,580,580,0,0,56);
+            zone.start=-17; zone.span=34;
+            spinTargetArc=zone.rectTransform;
+            var bull=GraphicArc("Perfect",SunYellow,580,580,0,0,56);
+            bull.start=-4; bull.span=8;
+            bull.rectTransform.SetParent(spinTargetArc,false);
+            spinPointer=BoardBox("Pointer",NeonPink,25,95,0,0).rectTransform;
+            GraphicArc("Score disc",SunYellow,256,256,0,0,128);
+            dialScore=BeatText(actionField,"0",196,266,270,108,82);
+            dialScore.color=Color.black;
+            BeatText(actionField,"Best "+PlayerPrefs.GetInt(LevelScoreKey()),216,374,230,50,30).color=Color.black;
+            BindPlayInput(FullTapArea(),_=>TapSpin());
             DrawSpin();
-            tick = () =>
-            {
-                timeLeft -= Time.unscaledDeltaTime;
-                if (timeLeft <= 0) { EndSpin(); return; }
-                wheelAngle = Mathf.Repeat(wheelAngle + Time.unscaledDeltaTime *
-                    (level.speed + (level.endless ? 0 : spinHits * 5.729578f)), 360);
-                if (Input.GetKeyDown(KeyCode.Space)) TapSpin();
-                if (!ended) DrawSpin();
+            tick=()=>{
+                if(Input.GetKeyDown(KeyCode.Space)) TapSpin();
+                AdvanceSpin(Time.unscaledDeltaTime);
             };
+        }
+
+        private void AdvanceSpin(float dt)
+        {
+            if(spinStop>0)
+            {
+                spinStop-=dt;
+                if(spinStop<=0) Finish("Dial stopped",revive:()=>{
+                    spinStop=0;
+                    gameStatusPanel.gameObject.SetActive(false);
+                    timeLeft=SpinLimit;
+                    spinTarget=Mathf.Repeat(wheelAngle+120,360);
+                    DrawSpin();
+                });
+                return;
+            }
+            timeLeft-=dt;
+            wheelAngle=Mathf.Repeat(wheelAngle+dt*(level.speed+(level.endless?0:spinHits*5.729578f)),360);
+            DrawSpin();
+            if(timeLeft<=0) spinStop=.35f;
         }
 
         private void TapSpin()
         {
-            if (ended) return;
-            float delta = Mathf.Abs(Mathf.DeltaAngle(wheelAngle, spinTarget));
-            if (delta > 36) { EndSpin(); return; }
-            score += delta <= 8 ? 5 : 1;
+            if(ended || spinStop>0) return;
+            float delta=Mathf.Abs(Mathf.DeltaAngle(wheelAngle,spinTarget));
+            if(delta>17) { spinStop=.36f; return; }
+            score+=delta<=4 ? 5 : 1;
             spinHits++;
-            timeLeft = level.endless ? level.seconds : Mathf.Max(.1f, level.seconds * Mathf.Pow(.99f, spinHits));
-            spinTarget = Mathf.Repeat(spinTarget + 115 + random.Next(60), 360);
+            timeLeft=SpinLimit;
+            Spark(spinPointer.anchoredPosition,delta<=4?SunYellow:IceBlue);
+            PlayScaleFeedback(dialScore.rectTransform,.7f,.18f);
+            PlayGameSound(delta<=4 ? "shatter" : "pop");
+            spinTarget=Mathf.Repeat(spinTarget+115+random.Next(60),360);
             DrawSpin();
         }
 
-        private void EndSpin() => Finish($"Dial ended. {score} points", revive: () =>
-        {
-            timeLeft = level.seconds;
-            spinTarget = Mathf.Repeat(wheelAngle + 90, 360);
-        });
-
         private void DrawSpin()
         {
-            SetGameStatus($"Points {score}", $"{timeLeft:0.0}s");
-            for (int i = 0; i < spinZones.Length; i++) spinZones[i].anchoredPosition = Around(spinTarget + (i-2) * 13, 143);
-            spinPointer.anchoredPosition = Around(wheelAngle, 87);
-            spinPointer.localEulerAngles = new Vector3(0,0,wheelAngle - 90);
+            spinTargetArc.localEulerAngles=Vector3.forward*spinTarget;
+            spinPointer.anchoredPosition=Around(wheelAngle,262);
+            spinPointer.localEulerAngles=Vector3.forward*(wheelAngle-90);
+            dialScore.text=score.ToString();
+            SetTimer(spinTime,timeLeft/SpinLimit);
         }
 
-        private RectTransform towerMoving;
-        private readonly List<RectTransform> towerLayers = new();
-        private float towerPhase, towerWidth, towerCenter, towerMovingX;
+        private TowerView tower;
+        private List<TowerView.Floor> floors => tower.floors;
+        private RectTransform towerPanel;
+        private Text floorNumber,floorBonus,towerMessage;
+        private int towerCombo,towerBest;
+        private float towerPhase,towerOffset,towerMiss,floorFlash;
+        private bool TowerX => floors.Count%2==1;
+        private Vector2 TowerAxis => TowerX ? Vector2.right : Vector2.up;
 
-        private int towerCombo, towerFloors;
+        private void BuildTowerStage(bool preview)
+        {
+            ArcadeBoard(0,0);
+            Stretch(actionField);
+            gameViewport.gameObject.AddComponent<RectMask2D>();
+            var scene=Element("Tower",actionField);
+            Stretch(scene);
+            tower=scene.gameObject.AddComponent<TowerView>();
+            tower.raycastTarget=false;
+            tower.preview=preview;
+            tower.entry=preview ? 0 : 1;
+            floors.Add(new TowerView.Floor {size=Vector2.one*229,tint=new Color32(21,66,116,255)});
+            towerBest=PlayerPrefs.GetInt(LevelScoreKey());
+            towerCombo=0;
+            floorFlash=towerMiss=0;
+
+            var hud=AddHudActionRow(alignLeft:true);
+            var column=Stack(hud,null,0);
+            Size(column,112,92);
+            column.GetComponent<LayoutElement>().flexibleWidth=0;
+            column.SetAsFirstSibling();
+            floorNumber=Label(column,"0",43,54,Color.white,TextAnchor.MiddleLeft);
+            floorNumber.resizeTextForBestFit=true;
+            floorNumber.resizeTextMinSize=23;
+            floorNumber.resizeTextMaxSize=43;
+            var secondary=new Color32(187,210,229,255);
+            Label(column,"Floor",26,32,secondary,TextAnchor.MiddleLeft);
+            status.fontStyle=FontStyle.Normal;
+            status.resizeTextMaxSize=status.fontSize=43;
+            if(status.TryGetComponent<Outline>(out var stroke)) stroke.enabled=false;
+            statusDetail.color=secondary;
+            statusDetail.resizeTextMaxSize=26;
+            AddUndoRow(row:hud);
+            DotActionStyle(undoButton);
+            var caption=undoButton.GetComponentInChildren<Text>();
+            caption.fontSize=28;
+            FitActionButton(caption,HudButtonHeight);
+            if(preview) hud.gameObject.AddComponent<CanvasGroup>().alpha=.52f;
+            var disabled=undoButton.colors;
+            disabled.disabledColor=new Color(.59f,.65f,.73f,.56f);
+            undoButton.colors=disabled;
+
+            floorBonus=BeatText(actionField,"",18,0,200,52,30,TextAnchor.MiddleLeft);
+            towerMessage=BeatText(actionField,"",0,0,560,92,57);
+            towerMessage.rectTransform.anchorMin=towerMessage.rectTransform.anchorMax=new Vector2(.5f,.82f);
+            towerMessage.rectTransform.pivot=Vector2.one*.5f;
+            towerMessage.fontStyle=FontStyle.Bold;
+            NextFloor();
+        }
+
+        private void ShowTowerOptions()
+        {
+            BuildTowerStage(true);
+            towerOffset=-22;
+            DrawTower();
+            towerPanel=Element("Tower setup",gameViewport);
+            towerPanel.anchorMin=towerPanel.anchorMax=towerPanel.pivot=Vector2.one*.5f;
+            towerPanel.sizeDelta=new Vector2(432,182);
+            var panel=BeatBox(towerPanel,"Setup",0,0,432,182,new Color32(23,28,42,255)).rectTransform;
+            BeatText(panel,"Tower Stack",0,8,432,69,39);
+            var start=SetupAction(panel,86,66,32,shadow:true);
+            start.color=new Color32(43,174,192,255);
+            panel.Find("Start shadow").GetComponent<Image>().color=new Color32(10,98,148,255);
+            BeatClick(start,()=>BeginLevel(Game.TowerStack,0,seedSource.Next()));
+            tick=()=>{
+                towerOffset=-22+Mathf.Sin(gameplayTime*1.25f)*24;
+                DrawTower();
+            };
+        }
 
         private void StartTower()
         {
-            MakeActionField(560);
-            towerLayers.Clear();
-            towerFloors = towerCombo = 0;
-            towerWidth = 229;
-            towerCenter = towerPhase = 0;
-            towerLayers.Add(Shape("Base", Tile, towerWidth, 34, 0, -247, "Pieces/Tower"));
-            towerMovingX = -222;
-            towerMoving = Shape("Moving floor", Accent, towerWidth, 31, towerMovingX, -211, "Pieces/Tower");
-            AddUndoRow(row: AddHudActionRow(alignLeft: true));
-            UpdateTowerStatus();
-            BindPlayInput(actionField,_ => DropTower());
-            tick = () =>
-            {
-                towerPhase += Time.unscaledDeltaTime * (level.speed + Mathf.Min(10, towerFloors) * 11);
-                towerMovingX = -222 + Mathf.PingPong(towerPhase, 444);
-                towerMoving.anchoredPosition = new Vector2(towerMovingX, towerMoving.anchoredPosition.y);
-                if (Input.GetKeyDown(KeyCode.Space)) DropTower();
+            BuildTowerStage(false);
+            BindPlayInput(actionField,_=>DropTower());
+            tick=()=>{
+                if(Input.GetKeyDown(KeyCode.Space)) DropTower();
+                AdvanceTower(Time.unscaledDeltaTime);
             };
+        }
+
+        private void NextFloor()
+        {
+            towerPhase=0;
+            towerOffset=-288;
+            tower.slider=floors[^1];
+            float hue=Mathf.Repeat(.893f-(floors.Count-1)*.026f,1);
+            tower.slider.tint=Color.HSVToRGB(hue,.47f,1);
+            floorNumber.text=(floors.Count-1).ToString();
+            SetGameStatus(score.ToString(),"Best "+towerBest);
+            DrawTower();
+        }
+
+        private void AdvanceTower(float dt)
+        {
+            if(ended) return;
+            // Keep camera movement continuous when a cut shifts the new center.
+            float follow=1-Mathf.Exp(-13*dt);
+            tower.cameraCenter=Vector2.Lerp(tower.cameraCenter,floors[^1].center,follow);
+            tower.lift=Mathf.Lerp(tower.lift,0,follow);
+            tower.entry=Mathf.Lerp(tower.entry,0,1-Mathf.Exp(-8*dt));
+            tower.landing=Mathf.Max(0,tower.landing-dt);
+            floorFlash=Mathf.Max(0,floorFlash-dt);
+            for(int i=tower.fragments.Count-1;i>=0;i--)
+            {
+                var cut=tower.fragments[i];
+                cut.age+=dt;
+                if(cut.age>.96f) tower.fragments.RemoveAt(i);
+                else tower.fragments[i]=cut;
+            }
+            if(towerMiss>0)
+            {
+                towerMiss+=dt;
+                DrawTower();
+                if(towerMiss<.72f) return;
+                undoButton.gameObject.SetActive(false);
+                floorNumber.transform.parent.gameObject.SetActive(false);
+                Finish("Tower ended",revive:()=>{
+                    floorNumber.transform.parent.gameObject.SetActive(true);
+                    undoButton.gameObject.SetActive(true);
+                    towerMiss=floorFlash=0;
+                    tower.fragments.Clear();
+                    towerBest=PlayerPrefs.GetInt(LevelScoreKey());
+                    undoButton.interactable=undoHistory.Count>0;
+                    NextFloor();
+                });
+                return;
+            }
+            towerPhase+=dt*(level.speed+Mathf.Min(10,floors.Count-1)*11);
+            towerOffset=Mathf.PingPong(towerPhase,576)-288;
+            DrawTower();
+        }
+
+        private void DrawTower()
+        {
+            tower.clock=gameplayTime;
+            tower.miss=towerMiss;
+            tower.slider.center=floors[^1].center+TowerAxis*towerOffset;
+            tower.SetVerticesDirty();
+            float alpha=Mathf.Clamp01(floorFlash*4);
+            floorBonus.enabled=floorFlash>0;
+            floorBonus.color=new Color(.55f,.96f,1,alpha);
+            floorBonus.rectTransform.anchoredPosition=new Vector2(18,-40+40*floorFlash);
+            towerMessage.enabled=floorFlash>0 && towerMessage.text.Length>0;
+            towerMessage.color=new Color(1,1,1,alpha);
+            towerMessage.rectTransform.anchoredPosition=Vector2.down*(floorFlash*24);
+        }
+
+        private void CutLoose(TowerView.Floor piece)
+        {
+            tower.fragments.Add(new TowerView.Fragment {
+                floor=piece,index=floors.Count,alongX=TowerX,direction=Mathf.Sign(towerOffset)
+            });
         }
 
         private void DropTower()
         {
-            if (ended) return;
-            float left = Mathf.Max(towerCenter, towerMovingX) - towerWidth * .5f;
-            float right = Mathf.Min(towerCenter, towerMovingX) + towerWidth * .5f;
-            if (right - left < 3)
+            if(ended || towerMiss>0) return;
+            var top=floors[^1];
+            float distance=Mathf.Abs(towerOffset),extent=Vector2.Dot(TowerAxis,top.size);
+            if(distance>=extent)
             {
-                Finish($"Tower score {score}", revive: () => towerPhase = 0);
+                tower.slider.center=top.center+TowerAxis*towerOffset;
+                CutLoose(tower.slider);
+                towerMiss=.001f;
+                floorFlash=0;
+                undoButton.interactable=false;
+                DrawTower();
                 return;
             }
-            RememberTowerFloor();
-            bool perfect = Mathf.Abs(towerCenter - towerMovingX) <= 229f * 4 / 160;
-            towerCombo = perfect ? towerCombo + 1 : 1;
-            towerFloors++;
-            if (perfect)
-            {
-                left = towerCenter - towerWidth * .5f;
-                right = towerCenter + towerWidth * .5f;
-            }
-            towerWidth = right - left;
-            towerCenter = (left + right) * .5f;
-            towerMoving.sizeDelta = new Vector2(towerWidth, 31);
-            towerMoving.anchoredPosition = new Vector2(towerCenter, towerMoving.anchoredPosition.y);
-            towerLayers.Add(towerMoving);
-            PlayScaleFeedback(towerMoving, 1.08f, .14f);
-            score += 2 * towerCombo;
-            if (towerLayers.Count > 11)
-            {
-                Destroy(towerLayers[0].gameObject);
-                towerLayers.RemoveAt(0);
-                foreach (var layer in towerLayers) layer.anchoredPosition += Vector2.down * 36;
-            }
-            towerMoving = Shape("Moving floor", GameColors[score % GameColors.Length], towerWidth, 31,
-                towerMovingX, towerLayers[^1].anchoredPosition.y + 36, "Pieces/Tower");
-            UpdateTowerStatus();
-        }
-
-        private void UpdateTowerStatus() =>
-            SetGameStatus($"Score {score}", towerCombo > 1 ? $"Perfect x{towerCombo}" : $"Floors {towerFloors}");
-
-        private void RememberTowerFloor()
-        {
-            var layers = towerLayers.Select(layer =>
-                (layer.anchoredPosition, layer.sizeDelta, layer.GetComponent<Image>().color)).ToArray();
-            var movingPosition = towerMoving.anchoredPosition;
-            var movingColor = towerMoving.GetComponent<Image>().color;
-            float width = towerWidth, center = towerCenter, phase = towerPhase;
-            int points = score, floors = towerFloors;
-            RememberMove(() =>
-            {
-                foreach (var layer in towerLayers) Destroy(layer.gameObject);
-                Destroy(towerMoving.gameObject);
-                towerLayers.Clear();
-                foreach (var (pos, size, color) in layers)
-                    towerLayers.Add(Shape("Floor", color, size.x, size.y, pos.x, pos.y, "Pieces/Tower"));
-                (towerWidth, towerCenter, towerPhase, towerMovingX, score) =
-                    (width, center, phase, movingPosition.x, points);
-                towerFloors = floors;
-                towerCombo = 1;
-                towerMoving = Shape("Moving floor", movingColor, width, 31,
-                    movingPosition.x, movingPosition.y, "Pieces/Tower");
-                UpdateTowerStatus();
+            int count=floors.Count;
+            if(count>=2) RememberMove(()=>{
+                PlayGameSound("crunch");
+                floors.RemoveRange(count-1,floors.Count-count+1);
+                towerCombo=floors[^1].combo;
+                score=floors[^1].points;
+                tower.lift=-2*TowerView.Height;
+                tower.landing=floorFlash=0;
+                tower.fragments.Clear();
+                if(undoHistory.Count>0) undoHistory.RemoveAt(undoHistory.Count-1);
+                NextFloor();
             });
+            bool perfect=distance<=Mathf.Min(5.725f,extent*.3f);
+            towerCombo=perfect ? towerCombo+1 : 1;
+            if(!perfect)
+            {
+                var piece=tower.slider;
+                piece.size=top.size-TowerAxis*(extent-distance);
+                piece.center=top.center+TowerAxis*(Mathf.Sign(towerOffset)*(extent+distance)*.5f);
+                CutLoose(piece);
+                top.center+=TowerAxis*(towerOffset*.5f);
+                top.size-=TowerAxis*distance;
+            }
+            PlayGameSound(perfect?"fill":"pop");
+            bool wasRecord=score>towerBest;
+            score+=2*towerCombo;
+            floorBonus.text="+"+(2*towerCombo);
+            towerMessage.text=towerCombo>1 ? $"Perfect ×{towerCombo}" :
+                score>towerBest && !wasRecord ? "New best!" : perfect ? "Perfect!" : distance<extent*.18f ? "Nice!" : "";
+            floorFlash=.84f;
+            tower.perfect=perfect;
+            tower.landing=.48f;
+            top.tint=tower.slider.tint;
+            top.points=score;
+            top.combo=towerCombo;
+            floors.Add(top);
+            tower.lift+=TowerView.Height;
+            NextFloor();
         }
     }
 }

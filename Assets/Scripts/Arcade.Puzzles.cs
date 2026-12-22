@@ -8,148 +8,236 @@ namespace PocketArcade
 {
     public sealed partial class Arcade
     {
-        private int mineWidth, mineHeight, mineCount;
-        private CellView[] mineTiles;
+        private int mineWidth, mineHeight, mineCount, safeOpened, flagCount, mineHit;
         private bool[] mined, opened, flagged;
-        private bool minesPlaced, flagMode;
-        private int safeOpened, flagCount;
-        private CellView mineMode;
+        private bool minesPlaced;
+        private RectTransform mineRoot;
+        private Image[] mineTiles;
+        private Text mineClock, mineFlags;
+        private float mineDelay, minePopAt;
+        private int minePops;
+        private static readonly Color32 MineHidden = new(43,174,192,255);
+        private static readonly Color32[] MineClues =
+        {
+            new(24,108,170,255), new(94,142,125,255), new(179,169,69,255),
+            new(255,202,16,255), new(250,133,43,255), new(231,76,112,255),
+            new(180,80,201,255), new(114,78,202,255), new(68,60,151,255)
+        };
         private RectTransform puzzleBoard;
         private int puzzleMoves;
 
+        private void MineSurface(float width,float height)
+        {
+            body.gameObject.SetActive(false);
+            controls.gameObject.SetActive(false);
+            mineRoot=Element("Minesweeper",gameViewport);
+            mineRoot.anchorMin=mineRoot.anchorMax=mineRoot.pivot=Vector2.one*.5f;
+            mineRoot.sizeDelta=new Vector2(width,height);
+        }
+
+        private void ShowMineOptions()
+        {
+            MineSurface(510,520);
+            var setup=levelSets[Game.Minesweeper][3].Copy();
+            bool challenge=PlayerPrefs.GetInt("mines.challenge")==1;
+            int mode=Mathf.Clamp(PlayerPrefs.GetInt("mines.mode",1),0,2);
+            setup.rows=Mathf.Clamp(PlayerPrefs.GetInt("mines.rows",setup.rows),1,26);
+            int Limit() => Mathf.RoundToInt(setup.rows*setup.columns*.3f);
+            setup.count=Mathf.Clamp(PlayerPrefs.GetInt("mines.count",setup.count),1,Limit());
+            setup.seconds=Mathf.Clamp(PlayerPrefs.GetInt("mines.time",(int)setup.seconds),1,1800);
+            var panel=BeatBox(mineRoot,"Mine options",0,0,510,520,DotBackground).rectTransform;
+            BeatText(panel,"Minesweeper",10,6,490,60,38);
+            BeatText(panel,"Challenge",18,81,250,68,30,TextAnchor.MiddleLeft);
+            var toggle=BeatBox(panel,"Challenge",342,81,150,68,BeatCyan);
+            var state=BeatText(toggle.transform,"",0,0,150,68,30);
+            var normal=Element("Classic",panel);
+            var timed=Element("Timed",panel);
+            BeatPlace(normal,0,0,510,340);
+            BeatPlace(timed,0,0,510,520);
+            BeatRange(normal,"Difficulty",172,368,0,2,mode,n=>mode=n);
+            Slider bombs=null;
+            BeatRange(timed,"Rows",172,368,1,26,setup.rows,n=>{
+                setup.rows=n;
+                bombs.maxValue=Limit();
+            },true);
+            bombs=BeatRange(timed,"Mines",258,368,1,Limit(),setup.count,n=>setup.count=n,true);
+            BeatRange(timed,"Time",344,368,1,1800,(int)setup.seconds,n=>setup.seconds=n,true,
+                n=>$"{n/60:00}:{n%60:00}");
+            var footer=Element("Actions",panel);
+            BeatPlace(footer,0,0,510,74);
+            var start=SetupAction(footer,0,66,32,shadow:true);
+            void ShowMode()
+            {
+                normal.gameObject.SetActive(!challenge);
+                timed.gameObject.SetActive(challenge);
+                state.text=challenge ? "On" : "Off";
+                toggle.color=challenge ? BeatCyan : new Color32(73,86,110,255);
+                BeatPlace(panel,0,challenge ? 0 : 86,510,challenge ? 520 : 348);
+                footer.anchoredPosition=Vector2.down*(challenge ? 434 : 262);
+            }
+            ShowMode();
+            BeatClick(toggle,()=>{ challenge=!challenge; ShowMode(); });
+            BeatClick(start,()=>{
+                PlayerPrefs.SetInt("mines.mode",mode);
+                PlayerPrefs.SetInt("mines.challenge",challenge ? 1 : 0);
+                PlayerPrefs.SetInt("mines.rows",setup.rows);
+                PlayerPrefs.SetInt("mines.count",setup.count);
+                PlayerPrefs.SetInt("mines.time",(int)setup.seconds);
+                PlayerPrefs.Save();
+                if(!challenge) BeginLevel(Game.Minesweeper,mode,seedSource.Next());
+                else PlayConfiguredLevel(Game.Minesweeper,3,seedSource.Next(),setup);
+            });
+        }
 
         private void StartMines()
         {
-            mineWidth = level.columns;
-            mineHeight = level.rows;
-            mineCount = level.count;
-            timeLeft = level.seconds;
-            int cells = mineWidth * mineHeight;
-            mined = new bool[cells];
-            opened = new bool[cells];
-            flagged = new bool[cells];
-            safeOpened = flagCount = 0;
-            minesPlaced = flagMode = false;
-            mineTiles = MakeCells(body, mineWidth, mineHeight, Mathf.Min(45, 770f / mineHeight - 4), 4, TapMine,
-                mineHeight > 18 ? 19 : 23);
-            for (int i = 0; i < mineTiles.Length; i++)
+            mineWidth=level.columns;
+            mineHeight=level.rows;
+            mineCount=level.count;
+            timeLeft=level.seconds;
+            int mineBest=PlayerPrefs.GetInt(LevelScoreKey());
+            int cells=mineWidth*mineHeight;
+            mined=new bool[cells];
+            opened=new bool[cells];
+            flagged=new bool[cells];
+            safeOpened=flagCount=0;
+            minesPlaced=false;
+            mineHit=-1;
+            mineDelay=0;
+            minePops=0;
+            MineSurface(mineWidth*52,mineHeight*52);
+            gameStatusPanel.gameObject.SetActive(false);
+            var hud=Element("Mine clock",toolbarCenter);
+            hud.anchorMin=hud.anchorMax=hud.pivot=Vector2.one*.5f;
+            hud.sizeDelta=new Vector2(312,70);
+            BeatPlace(Art(hud,"Pieces/Flag").rectTransform,0,13,43,43);
+            mineFlags=BeatText(hud,mineCount.ToString(),43,0,64,70,33,TextAnchor.MiddleLeft);
+            mineClock=BeatText(hud,"",108,0,204,43,36);
+            BeatText(hud,level.challenge ? "Time left" : "Best "+(mineBest==0 ? "-" : FormatRunTime(mineBest)),108,42,204,28,22);
+            mineTiles=new Image[cells];
+            for(int i=0;i<cells;i++)
             {
-                int cell = i;
-                mineTiles[i].Button.gameObject.AddComponent<ArcadeSwipe>().Move = (_, x, y) =>
-                {
-                    if (y != 1 || GameplayPaused) return;
-                    bool previous = flagMode;
-                    flagMode = true;
-                    TapMine(cell);
-                    flagMode = previous;
-                };
+                int cell=i;
+                var tile=mineTiles[i]=BeatBox(mineRoot,"Cell "+i,i%mineWidth*52+2,i/mineWidth*52+2,48,48,MineHidden);
+                BeatClick(tile,()=>TapMine(cell), clickSound:false).transition=Selectable.Transition.None;
+                tile.gameObject.AddComponent<ArcadeSwipe>().Move=(_,x,y)=>{ if(y==1) ToggleMineFlag(cell); };
             }
-            var row = Row(controls, 65);
-            var button = Button(row, "Mode: Reveal", () =>
-            {
-                if (ended) return;
-                flagMode = !flagMode;
-                mineMode.Text.text = flagMode ? "Mode: Flag" : "Mode: Reveal";
-                FitActionButton(mineMode.Text, scale: BottomActionScale);
-                SetButtonIcon(mineMode.Button, flagMode ? "Pieces/Flag" : "UI/binocular_48");
-            }, Tile, 25, icon: "UI/binocular_48");
-            mineMode = new CellView { Button = button, Text = button.GetComponentInChildren<UnityEngine.UI.Text>() };
-            PaintMines(false);
-            if (level.seconds > 0)
-                tick = () =>
-                {
-                    timeLeft -= Time.unscaledDeltaTime;
-                    if (timeLeft <= 0) Finish("Time up", revive: () =>
-                    {
-                        timeLeft = level.seconds * .5f;
-                        UpdateMineStatus();
-                    });
-                    else UpdateMineStatus();
-                };
+            UpdateMineClock();
+            tick=()=>AdvanceMines(Time.unscaledDeltaTime);
         }
 
-        private int NearbyMines(int at) => Adjacent(at, mineWidth, mineHeight, true).Count(i => mined[i]);
+        private void UpdateMineClock()
+        {
+            mineClock.text=FormatRunTime(level.challenge ? Mathf.Max(0,Mathf.CeilToInt(timeLeft*1000)) : score);
+        }
+
+        private void AdvanceMines(float dt)
+        {
+            if (minePops > 0 && gameplayTime >= minePopAt)
+            {
+                PlayGameSound("pop", .42f);
+                minePops--;
+                minePopAt = gameplayTime + .08f;
+            }
+            if(mineDelay>0)
+            {
+                mineDelay-=dt;
+                if(mineDelay<=0) Finish("Mine hit",revive:ResumeMines);
+                return;
+            }
+            score=Mathf.RoundToInt(gameplayTime*1000);
+            if(level.challenge) timeLeft=Mathf.Max(0,timeLeft-dt);
+            UpdateMineClock();
+            if(level.challenge && timeLeft<=0) Finish("Time up",revive:ResumeMines);
+        }
+
+        private void ResumeMines()
+        {
+            gamePauseButton.interactable=true;
+            controls.gameObject.SetActive(false);
+            if(level.challenge) timeLeft+=level.seconds*.5f;
+            if(mineHit>=0)
+            {
+                int hit=mineHit;
+                mineHit=-1;
+                if(flagCount==mineCount) ToggleMineFlag(Enumerable.Range(0,mined.Length).First(i=>flagged[i]&&!mined[i]));
+                ToggleMineFlag(hit);
+            }
+            UpdateMineClock();
+        }
+
+        private int NearbyMines(int at) => Adjacent(at,mineWidth,mineHeight,true).Count(i=>mined[i]);
+
+        private void ToggleMineFlag(int cell)
+        {
+            if(ended || GameplayPaused || mineHit>=0 || opened[cell] || (!flagged[cell] && flagCount>=mineCount)) return;
+            flagged[cell]=!flagged[cell];
+            PlayGameSound(flagged[cell] ? "slide_up" : "slide_down");
+            flagCount+=flagged[cell] ? 1 : -1;
+            mineFlags.text=(mineCount-flagCount).ToString();
+            var tile=mineTiles[cell];
+            for(int i=tile.transform.childCount-1;i>=0;i--)
+            {
+                var old=tile.transform.GetChild(i).gameObject;
+                if(!old.activeSelf) continue;
+                old.SetActive(false);
+                Destroy(old);
+            }
+            if(flagged[cell]) BeatPlace(Art(tile.transform,"Pieces/Flag").rectTransform,6,6,36,36);
+            tile.color=MineHidden;
+        }
 
         private void TapMine(int cell)
         {
-            if (ended || opened[cell]) return;
-            if (flagMode)
+            if(ended || GameplayPaused || mineHit>=0 || opened[cell] || flagged[cell]) return;
+            if(!minesPlaced)
             {
-                if (!flagged[cell] && flagCount >= mineCount) return;
-                flagged[cell] = !flagged[cell];
-                flagCount += flagged[cell] ? 1 : -1;
-                PaintMines(false);
+                var safe=new HashSet<int>(Adjacent(cell,mineWidth,mineHeight,true)){cell};
+                foreach(int at in Order(mined.Length).Where(i=>!safe.Contains(i)).Take(mineCount)) mined[at]=true;
+                minesPlaced=true;
+            }
+            score=Mathf.Max(1,Mathf.RoundToInt(gameplayTime*1000));
+            UpdateMineClock();
+            PlayGameSound("pop", .55f);
+            if(mined[cell])
+            {
+                minePops=0;
+                mineHit=cell;
+                mineDelay=.45f;
+                var tile=mineTiles[cell];
+                tile.color=new Color32(231,76,137,255);
+                BeatPlace(Art(tile.transform,"Pieces/Mine").rectTransform,4,4,40,40);
                 return;
             }
-            if (flagged[cell]) return;
-            if (!minesPlaced)
-            {
-                var safe = new HashSet<int>(Adjacent(cell, mineWidth, mineHeight, true)) { cell };
-                foreach (int at in Order(mined.Length).Where(i => !safe.Contains(i)).Take(mineCount)) mined[at] = true;
-                minesPlaced = true;
-            }
-            if (mined[cell])
-            {
-                PlayGameSound("shatter");
-                PaintMines(true);
-                Finish("Mine hit", revive: () =>
-                {
-                    if (level.seconds > 0) timeLeft += level.seconds * .5f;
-                    if (flagCount == mineCount)
-                    {
-                        int wrong = Array.FindIndex(flagged, (mark) => mark);
-                        for (int i = 0; i < flagged.Length; i++)
-                            if (flagged[i] && !mined[i]) { wrong = i; break; }
-                        flagged[wrong] = false;
-                        flagCount--;
-                    }
-                    flagged[cell] = true;
-                    flagCount++;
-                    PaintMines(false);
-                });
-                return;
-            }
-            RevealMineRegion(cell);
-            score = safeOpened;
-            PaintMines(false);
-            if (safeOpened == mined.Length - mineCount) Finish("Minefield cleared", won: true);
-        }
-
-        private void RevealMineRegion(int cell)
-        {
-            var open = new Queue<int>();
+            // The board opens immediately. Space the sound every second flood wave.
+            int wave = 0, leftInWave = 0;
+            var open=new Queue<int>();
             open.Enqueue(cell);
-            while (open.Count > 0)
+            while(open.Count>0)
             {
-                int at = open.Dequeue();
-                if (opened[at] || flagged[at] || mined[at]) continue;
-                opened[at] = true;
-                safeOpened++;
-                if (NearbyMines(at) == 0)
-                    foreach (int next in Adjacent(at, mineWidth, mineHeight, true)) open.Enqueue(next);
-            }
-        }
-
-        private void PaintMines(bool reveal)
-        {
-            UpdateMineStatus();
-            for (int i = 0; i < mineTiles.Length; i++)
-            {
-                if (reveal && mined[i]) Paint(mineTiles[i], Coral, "", true);
-                else if (opened[i])
+                if (leftInWave == 0)
                 {
-                    int count = NearbyMines(i);
-                    Paint(mineTiles[i], Background, count == 0 ? "" : count.ToString());
+                    leftInWave = open.Count;
+                    wave++;
                 }
-                else Paint(mineTiles[i], flagged[i] ? Gold : Tile, "", flagged[i]);
-                PaintIcon(mineTiles[i], reveal && mined[i] ? "Pieces/Mine" : flagged[i] ? "Pieces/Flag" : null, Background);
+                leftInWave--;
+                int at=open.Dequeue();
+                if(opened[at] || flagged[at] || mined[at]) continue;
+                opened[at]=true;
+                safeOpened++;
+                int count=NearbyMines(at);
+                var tile=mineTiles[at];
+                tile.color=MineClues[count];
+                if(count==0)
+                    foreach(int next in Adjacent(at,mineWidth,mineHeight,true)) open.Enqueue(next);
+                else BeatText(tile.transform,count.ToString(),0,0,48,48,33);
             }
-        }
-
-        private void UpdateMineStatus()
-        {
-            string timer = level.seconds > 0 ? $"   ·   {Mathf.CeilToInt(timeLeft)}s" : "";
-            SetGameStatus($"Safe cells {safeOpened}/{mineTiles.Length - mineCount}", $"Flags {flagCount}/{mineCount}{timer}");
+            if (wave > 1)
+            {
+                minePops = wave / 2;
+                minePopAt = gameplayTime + .04f;
+            }
+            if(safeOpened==mined.Length-mineCount) Finish("Minefield cleared",won:true);
         }
 
         private static readonly string[] SlidePatterns = { "", "eternal_light", "heartbreak_energy", "love_and_liberation_anthem" };
@@ -372,7 +460,7 @@ namespace PocketArcade
                 var pos=SlidePos(i);
                 var hit=BeatBox(slideRoot,"Cell "+i,pos.x,-pos.y,stride,stride,Color.clear);
                 hit.sprite=null;
-                BeatClick(hit,()=>SlideNumber(cell));
+                BeatClick(hit,()=>SlideNumber(cell), clickSound:false);
             }
             slideRoot.gameObject.AddComponent<ArcadeSwipe>().Move=(pointer,dx,dy)=>{
                 if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(slideRoot,pointer.pressPosition,pointer.pressEventCamera,out var p)) return;
@@ -390,6 +478,7 @@ namespace PocketArcade
             if(ended || slideSolved || GameplayPaused || cell<0 || cell>=board.Length || board[cell]==0) return;
             int hole=Array.IndexOf(board,0), n=level.columns;
             if(hole/n!=cell/n && hole%n!=cell%n) return;
+            PlayGameSound("click", .35f);
             int step=Math.Sign(cell-hole)*(hole/n==cell/n ? 1 : n);
             for(int i=1;i<slideFaces.Length;i++) slideOrigins[i]=slideFaces[i].anchoredPosition;
             for(int i=hole;i!=cell;i+=step) board[i]=board[i+step];
@@ -442,272 +531,345 @@ namespace PocketArcade
                 "Best "+(slideBest>0 ? SlideMetric(slideBest) : "—"));
         }
 
-        private int tubeCapacity;
-        private List<int>[] tubes;
-        private int selectedTube;
-        private int[] liquidUndo;
-
-        private void StartLiquid() => BeginLiquid();
-
-        private void BeginLiquid()
+        [Serializable] private class ShelfSave
         {
-            Clear(body);
-            Clear(controls);
-            puzzleMoves = 0;
-            selectedTube = -1;
-            liquidUndo = null;
-            int colors = level.columns - 2;
-            tubeCapacity = level.rows;
-            tubes = Enumerable.Range(0, colors + 2).Select(i =>
-                i < colors ? Enumerable.Repeat(i, tubeCapacity).ToList() : new List<int>()).ToArray();
-            for (int step = 0; step < level.count; step++)
+            public int[] front,back;
+            public int combo;
+            public float remaining,chain;
+        }
+
+        private int shelfCount,shelfCombo,shelfSelection;
+        private int[] shelfFront,shelfBack;
+        private Image[] shelfFaces,shelfShadows,shelfSlots;
+        private Image shelfTime,shelfChain,shelfDrop;
+        private Text shelfLabel;
+        private RectTransform shelfPreview,shelfMeters;
+        private float shelfDeadline,shelfComboUntil;
+        private int draggingShelf,shelfPointer,shelfTarget;
+        private const float ShelfPitch=228, ShelfRow=124, ShelfStep=72;
+        private const float ShelfSeconds=30, ShelfComboSeconds=3;
+        private static readonly Color ShelfInterior=new Color32(17,18,22,255);
+        private static readonly Color ShelfFrame=new Color32(51,53,60,255);
+        private static readonly Color[] ShelfColors={
+            new Color32(255,100,164,255),new Color32(255,162,64,255),new Color32(248,227,57,255),
+            new Color32(44,214,232,255),new Color32(102,225,150,255),new Color32(106,161,255,255),
+            new Color32(243,132,238,255),new Color32(180,144,255,255),new Color32(93,196,255,255),
+            new Color32(40,143,244,255),new Color32(170,225,104,255),new Color32(48,190,205,255),
+            new Color32(255,112,110,255),new Color32(255,193,62,255),new Color32(89,226,191,255),
+            new Color32(252,126,70,255)
+        };
+
+        private static Vector2 ShelfCenter(int i,int rows) =>
+            new((i/3%3-1)*ShelfPitch+(i%3-1)*ShelfStep,((rows-1)*.5f-i/9)*ShelfRow);
+        private Vector2 ShelfPosition(int i) => ShelfCenter(i,level.rows)+Vector2.down*12;
+
+        private static string ShelfScoreKey(int index) => "score.Storage.rules2.level."+index;
+
+        private void SetShelfHeader(int index,int points,bool preview)
+        {
+            Size(gameStatusPanel,-1,150);
+            var layout=gameStatusPanel.GetComponent<VerticalLayoutGroup>();
+            layout.padding=new RectOffset(0,0,36,0);
+            layout.spacing=5;
+            Size(status.rectTransform,-1,66);
+            Size(statusDetail.rectTransform,-1,36);
+            status.fontStyle=FontStyle.Normal;
+            status.fontSize=status.resizeTextMaxSize=56;
+            status.color=statusDetail.color=preview ? new Color32(92,94,103,255) : new Color32(238,240,244,255);
+            SetGameStatus(points.ToString(),"Best "+PlayerPrefs.GetInt(ShelfScoreKey(index)));
+        }
+
+        private void ShelfItem(Image img,int item,bool behind)
+        {
+            img.enabled=item>=0;
+            if(item<0) return;
+            Color tint=ShelfColors[item];
+            if(behind) tint=Color.Lerp(ShelfInterior,tint,.29f);
+            SetArt(img,"Pieces/Animals/"+item,tint);
+        }
+
+        private void BuildShelves(RectTransform board,int rows,int[] front,int[] back,bool preview)
+        {
+            Image Box(string name,Vector2 p,float w,float h,Color color)
             {
-                var moves = new List<(int a, int b, int count)>();
-                for (int a = 0; a < tubes.Length; a++)
+                var img=BeatBox(board,name,0,0,w,h,color);
+                var rect=img.rectTransform;
+                rect.anchorMin=rect.anchorMax=rect.pivot=Vector2.one*.5f;
+                rect.anchoredPosition=p;
+                return img;
+            }
+            for(int i=0;i<front.Length;i+=3)
+                Box("Shelf",ShelfCenter(i+1,rows),224,120,ShelfFrame);
+            if(!preview)
+            {
+                shelfDrop=Box("Drop target",Vector2.zero,71,111,IceBlue);
+                shelfDrop.enabled=false;
+            }
+            for(int i=0;i<front.Length;i++)
+            {
+                var pos=ShelfCenter(i,rows);
+                var slot=Box("Slot",pos,64,104,ShelfInterior);
+                var behind=Box("Behind",pos+Vector2.up*16,58,58,Color.white);
+                var face=Box("Item",pos+Vector2.down*12,61,61,Color.white);
+                behind.type=face.type=Image.Type.Simple;
+                ShelfItem(behind,back[i],true);
+                ShelfItem(face,front[i],false);
+                if(preview) continue;
+                shelfSlots[i]=slot;
+                shelfShadows[i]=behind;
+                shelfFaces[i]=face;
+            }
+        }
+
+        private static ShelfSave ReadShelfPreview(BoardRound saved,LevelPreset preset)
+        {
+            if(saved.preset.rows!=preset.rows || saved.preset.count!=preset.count) return null;
+            ShelfSave data;
+            try { data=JsonUtility.FromJson<ShelfSave>(saved.payload); }
+            catch(ArgumentException) { return null; }
+            int slots=preset.rows*9;
+            if(data?.front?.Length!=slots || data.back?.Length!=slots) return null;
+            return data.front.Concat(data.back).All(i=>i>=-1 && i<preset.count) ? data : null;
+        }
+
+        private void ShowShelfPreview(int index,ShelfSave saved=null,int points=0)
+        {
+            var preset=levelSets[Game.Storage][index];
+            SetShelfHeader(index,points,true);
+            if(shelfPreview && shelfPreview.parent==gameViewport)
+            {
+                shelfPreview.gameObject.SetActive(false);
+                Destroy(shelfPreview.gameObject);
+            }
+            shelfPreview=Element("Shelf preview",gameViewport);
+            shelfPreview.SetAsFirstSibling();
+            shelfPreview.sizeDelta=new Vector2(ShelfPitch*3,preset.rows*ShelfRow);
+            // A sample layout must never consume the next deal or overwrite a saved round.
+            if(saved==null)
+            {
+                var sample=new System.Random(719);
+                saved=new ShelfSave {front=new int[preset.rows*9],back=new int[preset.rows*9]};
+                for(int i=0;i<saved.front.Length;i++)
                 {
-                    int run = TopRun(tubes[a]);
-                    if (run < 2) continue;
-                    for (int b = 0; b < tubes.Length; b++)
-                    {
-                        if (a == b || tubes[b].Count == tubeCapacity ||
-                            (tubes[b].Count > 0 && tubes[b][^1] == tubes[a][^1])) continue;
-                        int max = Math.Min(tubeCapacity - tubes[b].Count, run - 1);
-                        for (int count = 1; count <= max; count++) moves.Add((a,b,count));
-                    }
-                }
-                if (moves.Count == 0) break;
-                var move = moves[random.Next(moves.Count)];
-                Pour(move.a, move.b, move.count);
-                if (step >= colors * 2 && tubes.Count(t => t.Distinct().Count() > 1) >= colors - 1) break;
-            }
-            puzzleBoard = Stack(body, new RectOffset(9, 9, 9, 9), 12);
-            var panel = puzzleBoard.gameObject.AddComponent<Image>();
-            StyleFrame(panel, Color.Lerp(ShellBackdrop, GameTheme, .39f));
-            panel.raycastTarget = false;
-            DrawLiquid();
-            Button(Row(controls, 62), "Undo last pour", () =>
-            {
-                if (liquidUndo == null || ended) return;
-                Pour(liquidUndo[1], liquidUndo[0], liquidUndo[2]);
-                liquidUndo = null;
-                puzzleMoves--;
-                selectedTube = -1;
-                DrawLiquid();
-            }, Panel, 22, icon: "UI/undo_48");
-        }
-
-        private static int TopRun(List<int> tube)
-        {
-            if (tube.Count == 0) return 0;
-            int i = tube.Count - 1;
-            while (i > 0 && tube[i - 1] == tube[^1]) i--;
-            return tube.Count - i;
-        }
-
-        private void Pour(int origin, int destination, int amount)
-        {
-            for (int i = 0; i < amount; i++)
-            {
-                tubes[destination].Add(tubes[origin][^1]);
-                tubes[origin].RemoveAt(tubes[origin].Count - 1);
-            }
-        }
-
-        private void TapTube(int index)
-        {
-            if (ended || tubes.All(t => t.Count == 0 || TopRun(t) == tubeCapacity)) return;
-            if (selectedTube == index) { selectedTube = -1; DrawLiquid(); return; }
-            if (selectedTube < 0)
-            {
-                if (tubes[index].Count > 0) { selectedTube = index; DrawLiquid(); }
-                return;
-            }
-            int from = selectedTube;
-            var target = tubes[index];
-            if (target.Count == tubeCapacity || (target.Count > 0 && target[^1] != tubes[from][^1]))
-            {
-                if (target.Count > 0) selectedTube = index;
-                DrawLiquid();
-                SetGameStatus("Pour into an empty tube or onto the same color");
-                return;
-            }
-            int amount = Math.Min(TopRun(tubes[from]), tubeCapacity - target.Count);
-            Pour(from, index, amount);
-            liquidUndo = new[] { from, index, amount };
-            selectedTube = -1;
-            puzzleMoves++;
-            PlayGameSound("fill");
-            DrawLiquid();
-            if (!tubes.All(t => t.Count == 0 || TopRun(t) == tubeCapacity)) return;
-            score = Mathf.Max(1, 1000 - puzzleMoves);
-            Finish($"All tubes sorted in {puzzleMoves} pours", won: true);
-        }
-
-        private void DrawLiquid()
-        {
-            Clear(puzzleBoard);
-            SetGameStatus($"{level.label}", $"Pours {puzzleMoves}");
-            const int tubesPerRow = 5;
-            int bandHeight = tubeCapacity > 4 ? 26 : 36;
-            for (int start = 0; start < tubes.Length; start += tubesPerRow)
-            {
-                var row = Row(puzzleBoard, tubeCapacity * (bandHeight + 3) + 18);
-                for (int i = start; i < Math.Min(start + tubesPerRow, tubes.Length); i++)
-                {
-                    int tube = i;
-                    var key = Button(row, "", () => TapTube(tube), i == selectedTube ? Gold : Panel,
-                        kind: ButtonKind.Tile);
-                    var stack = Stack(key.transform, new RectOffset(12, 12, 9, 9), 3);
-                    for (int level = tubeCapacity - 1; level >= 0; level--)
-                    {
-                        var band = Element("Liquid level", stack);
-                        Size(band, -1, bandHeight);
-                        var image = band.gameObject.AddComponent<UnityEngine.UI.Image>();
-                        image.raycastTarget = false;
-                        SetArt(image, "Pieces/ColorBar", level < tubes[i].Count ? LiquidColor(tubes[i][level]) : Tile, false);
-                    }
+                    saved.front[i]=i%3==i/3%3 ? -1 : sample.Next(preset.count);
+                    saved.back[i]=sample.Next(4)==0 ? -1 : sample.Next(preset.count);
                 }
             }
+            BuildShelves(shelfPreview,preset.rows,saved.front,saved.back,true);
+            var shade=BeatBox(shelfPreview,"Shade",0,0,0,0,new Color32(0,0,0,163));
+            Stretch(shade.rectTransform);
         }
 
-        private static Color LiquidColor(int id) =>
-            Color.HSVToRGB(Mathf.Repeat(.09f + id * .618034f, 1), id % 2 == 0 ? .72f : .51f, id % 3 == 0 ? .81f : .99f);
-
-        private List<int>[] shelfFront, shelfBack;
-        private CellView[] shelfTiles;
-        private int shelfSelection;
-        private int shelfCount, shelfSets, shelfCombo;
-        private float shelfDeadline, shelfComboUntil;
-
-        private void TickShelf()
+        private void BuildShelfMeters()
         {
-            if (gameplayTime >= shelfDeadline)
+            shelfMeters=Element("Shelf timers",gameViewport);
+            shelfMeters.anchorMin=Vector2.zero;
+            shelfMeters.anchorMax=Vector2.right;
+            shelfMeters.pivot=new Vector2(.5f,0);
+            shelfMeters.sizeDelta=new Vector2(-12,120);
+            shelfMeters.anchoredPosition=Vector2.up*4;
+            Image Bar(string name,float y)
             {
-                Finish($"Time up. Score {score}", revive: () => { shelfDeadline = gameplayTime + 30; });
-                return;
+                var bar=BeatBox(shelfMeters,name,0,0,0,36,IceBlue);
+                var rect=bar.rectTransform;
+                rect.anchorMin=Vector2.zero;
+                rect.anchorMax=Vector2.right;
+                rect.pivot=Vector2.zero;
+                rect.anchoredPosition=Vector2.up*y;
+                return bar;
             }
-            if (gameplayTime >= shelfComboUntil) shelfCombo = 0;
-            SetGameStatus($"Score {score}", $"{shelfDeadline-gameplayTime:0.0}s   x{Mathf.Max(1,shelfCombo)}");
+            shelfTime=Bar("Time remaining",0);
+            shelfChain=Bar("Combo time",36);
+            shelfLabel=BeatText(shelfMeters,"",12,-10,200,56,46,TextAnchor.MiddleLeft);
+            shelfLabel.fontStyle=FontStyle.Bold;
+        }
+
+        private static void SetShelfBar(Image bar,float ratio)
+        {
+            ratio=Mathf.Clamp01(ratio);
+            bar.rectTransform.anchorMax=new Vector2(ratio,0);
+            bar.color=ratio>.5f ? Color.Lerp(SunYellow,IceBlue,ratio*2-1) : Color.Lerp(NeonPink,SunYellow,ratio*2);
+            bar.enabled=ratio>0;
         }
 
         private void StartStorage()
         {
-            shelfSelection = -1;
-            shelfCount = level.rows;
-            shelfSets = shelfCombo = 0;
-            shelfDeadline = gameplayTime + 30;
-            shelfComboUntil = 0;
-            tick = TickShelf;
-            shelfFront = Enumerable.Range(0, shelfCount).Select(_ => new List<int>()).ToArray();
-            shelfBack = Enumerable.Range(0, shelfCount).Select(_ => new List<int>()).ToArray();
-            int[] colors = Order(level.count);
-            // A cycle of misplaced items can be undone using the last shelf as a buffer.
-            for (int i = 0; i < shelfCount - 1; i++)
+            shelfCount=level.rows*3;
+            shelfSelection=draggingShelf=shelfTarget=-1;
+            ArcadeBoard(ShelfPitch*3,level.rows*ShelfRow);
+            BuildShelfMeters();
+            shelfFront=new int[shelfCount*3];
+            shelfBack=new int[shelfCount*3];
+            shelfFaces=new Image[shelfFront.Length];
+            shelfShadows=new Image[shelfFront.Length];
+            shelfSlots=new Image[shelfFront.Length];
+            shelfCombo=0;
+            shelfDeadline=gameplayTime+ShelfSeconds;
+            shelfComboUntil=0;
+            // Two items per shelf, dealt in triples. Start with at least one legal match.
+            var deal=Order(level.count).Take(shelfCount*2/3).SelectMany(i=>Enumerable.Repeat(i,3)).ToArray();
+            Shuffle(deal);
+            for(int i=0;i<shelfCount;i++)
             {
-                int own = colors[i];
-                int misplaced = colors[(i + 1) % (shelfCount - 1)];
-                shelfFront[i].AddRange(new[] { own, own, misplaced });
-                Shuffle(shelfFront[i]);
+                int blank=random.Next(3), next=i*2;
+                for(int j=0;j<3;j++) shelfFront[i*3+j]=j==blank ? -1 : deal[next++];
+                StockShelf(i);
             }
-            // A second mixed layer requires sorting too. Keep a free buffer shelf.
-            for (int i = 0; i < shelfCount - 1; i++)
+            if(restoringBoard!=null)
             {
-                int offset = shelfCount - 1;
-                int own = colors[offset + i];
-                int other = colors[offset + (i + 1) % offset];
-                shelfBack[i].AddRange(new[] { own, own, other });
-                Shuffle(shelfBack[i]);
+                var data=JsonUtility.FromJson<ShelfSave>(restoringBoard.payload);
+                score=restoringBoard.score;
+                shelfFront=data.front; shelfBack=data.back;
+                shelfCombo=data.combo;
+                shelfDeadline=gameplayTime+data.remaining;
+                shelfComboUntil=gameplayTime+data.chain;
             }
-            shelfTiles = new CellView[shelfCount * 3];
-            var shelves = Stack(body, new RectOffset(9, 9, 9, 9), 9);
-            var panel = shelves.gameObject.AddComponent<Image>();
-            StyleFrame(panel, Color.Lerp(ShellBackdrop, GameTheme, .39f));
-            panel.raycastTarget = false;
-            for (int shelf = 0; shelf < shelfCount; shelf++)
-            {
-                int group = shelf;
-                var line = Row(shelves, 83);
-                for (int i = 0; i < 3; i++)
-                {
-                    int at = group * 3 + i;
-                    var button = Button(line, " ", () => TapShelf(at), Tile, 28, ButtonKind.Tile);
-                    shelfTiles[at] = new CellView { Button = button, Text = button.GetComponentInChildren<UnityEngine.UI.Text>() };
-                }
-            }
-            PaintStorage();
-        }
-
-        private void TapShelf(int at)
-        {
-            if (ended) return;
-            int index = at / 3, slot = at % 3;
-            if (slot < shelfFront[index].Count)
-            {
-                shelfSelection = shelfSelection == at ? -1 : at;
+            BuildShelves(actionField,level.rows,shelfFront,shelfBack,false);
+            captureBoard=()=>JsonUtility.ToJson(new ShelfSave { front=shelfFront,back=shelfBack,combo=shelfCombo,
+                remaining=shelfDeadline-gameplayTime,chain=shelfComboUntil-gameplayTime });
+            SetShelfHeader(levelIndex,score,false);
+            shelfLabel.text="×"+shelfCombo;
+            BindPlayInput(actionField,p=>{
+                if(draggingShelf>=0) return;
+                int i=ShelfSlot(BoardPoint(p));
+                if(i<0) return;
+                if(shelfFront[i]<0) { MoveShelf(shelfSelection,i); return; }
+                shelfPointer=playInput.PointerId;
+                draggingShelf=shelfSelection=i;
                 PaintStorage();
-                return;
-            }
-            if (shelfSelection < 0) return;
-            int source = shelfSelection / 3;
-            if (source == index) { shelfSelection = -1; PaintStorage(); return; }
-            var previousFront = shelfFront.Select(shelf => new List<int>(shelf)).ToArray();
-            var previousBack = shelfBack.Select(shelf => new List<int>(shelf)).ToArray();
-            int previousScore = score, previousSets = shelfSets;
-            int product = shelfFront[source][shelfSelection % 3];
-            shelfFront[source].RemoveAt(shelfSelection % 3);
-            shelfFront[index].Add(product);
-            shelfSelection = -1;
-            CollectShelf(index);
-            if (shelfFront[source].Count == 0) RefillShelf(source);
-            if (shelfFront.All(f => f.Count == 0))
-                for (int shelf = 0; shelf < shelfCount; shelf++) RefillShelf(shelf);
-            PaintStorage();
-            if (shelfFront.All(f => f.Count == 0) && shelfBack.All(f => f.Count == 0)) Finish("Shelves cleared", won: true);
-            else if (shelfFront.All(f => f.Count == 3)) Finish("No free shelf slots", revive: () =>
-            {
-                shelfFront = previousFront;
-                shelfBack = previousBack;
-                score = previousScore;
-                shelfSets = previousSets;
-                shelfCombo = 0;
-                shelfDeadline = gameplayTime + 30;
-                PaintStorage();
+                shelfFaces[i].transform.SetAsLastSibling();
+            },p=>{
+                if(draggingShelf<0 || playInput.PointerId!=shelfPointer) return;
+                var point=BoardPoint(p);
+                shelfFaces[draggingShelf].rectTransform.anchoredPosition=point;
+                int slot=ShelfSlot(point);
+                HighlightShelf(slot>=0 && shelfFront[slot]<0 ? slot : -1);
+            },p=>{
+                if(draggingShelf<0 || playInput.PointerId!=shelfPointer) return;
+                int from=draggingShelf;
+                draggingShelf=-1;
+                HighlightShelf(-1);
+                MoveShelf(from,ShelfSlot(BoardPoint(p)));
             });
+            tick=TickShelf;
+            TickShelf();
         }
 
-        private void CollectShelf(int shelf)
+        private void HighlightShelf(int slot)
         {
-            while (shelfFront[shelf].Count == 3 && shelfFront[shelf].All(p => p == shelfFront[shelf][0]))
+            if(shelfTarget==slot) return;
+            if(shelfTarget>=0) shelfSlots[shelfTarget].color=ShelfInterior;
+            shelfTarget=slot;
+            shelfDrop.enabled=slot>=0;
+            if(slot<0) return;
+            shelfDrop.rectTransform.anchoredPosition=ShelfCenter(slot,level.rows);
+            shelfSlots[slot].color=new Color32(15,64,81,255);
+        }
+
+        private int ShelfSlot(Vector2 point)
+        {
+            for(int i=0;i<shelfFront.Length;i++)
             {
-                shelfCombo = gameplayTime < shelfComboUntil ? shelfCombo + 1 : 1;
-                shelfSets++;
-                score += 3 * shelfCombo;
-                shelfComboUntil = gameplayTime + Mathf.Max(2, 5 - .2f * shelfCombo);
-                shelfDeadline = gameplayTime + Mathf.Max(5, 30 - .01f * score);
-                shelfFront[shelf].Clear();
-                RefillShelf(shelf);
+                Vector2 delta=point-ShelfCenter(i,level.rows);
+                if(Mathf.Abs(delta.x)<=ShelfStep*.5f && Mathf.Abs(delta.y)<=60) return i;
+            }
+            return -1;
+        }
+
+        private void StockShelf(int shelf)
+        {
+            int blank=random.Next(4);
+            for(int i=0;i<3;i++)
+            {
+                int n=shelf*3+i;
+                shelfBack[n]=i==blank ? -1 : random.Next(level.count);
+                if(i==2 && shelfBack[n]==shelfBack[n-1] && shelfBack[n]==shelfBack[n-2])
+                    shelfBack[n]=(shelfBack[n]+1)%level.count;
             }
         }
 
-        private void RefillShelf(int shelf)
+        private void MoveShelf(int from,int to)
         {
-            shelfFront[shelf].AddRange(shelfBack[shelf]);
-            shelfBack[shelf].Clear();
-            CollectShelf(shelf);
+            if(ended) return;
+            if(from<0 || to<0 || shelfFront[from]<0 || shelfFront[to]>=0) { PaintStorage(); return; }
+            shelfSelection=-1;
+            shelfFront[to]=shelfFront[from];
+            shelfFront[from]=-1;
+            int start=to/3*3;
+            if(shelfFront[start]==shelfFront[to] && shelfFront[start+1]==shelfFront[to] && shelfFront[start+2]==shelfFront[to])
+            {
+                shelfCombo=gameplayTime<shelfComboUntil ? shelfCombo+1 : 1;
+                score+=3*shelfCombo;
+                shelfComboUntil=gameplayTime+ShelfComboSeconds;
+                shelfLabel.text="×"+shelfCombo;
+                PlayScaleFeedback(shelfLabel.rectTransform,1.18f,.18f);
+                shelfDeadline=gameplayTime+ShelfSeconds;
+                for(int n=start;n<start+3;n++)
+                {
+                    ShelfBurst(ShelfPosition(n),ShelfColors[shelfFront[n]]);
+                    shelfFront[n]=-1;
+                }
+                PlayGameSound("pop");
+                PromoteShelf(start);
+            }
+            PromoteShelf(from/3*3);
+            PaintStorage();
+            if(Array.IndexOf(shelfFront,-1)<0) Finish("Shelves full");
+        }
+
+        private void ShelfBurst(Vector2 origin,Color tint)
+        {
+            for(int i=0;i<8;i++)
+            {
+                float size=5+i%4;
+                var dot=Shape("Match",tint,size,size,origin.x,origin.y,"UI/circle_96");
+                var velocity=Around(45*i,130+43*(i%3));
+                StartCoroutine(SparkFlight(dot,origin,velocity,.72f,625));
+            }
+        }
+
+        private void PromoteShelf(int i)
+        {
+            if(shelfFront[i]>=0 || shelfFront[i+1]>=0 || shelfFront[i+2]>=0) return;
+            Array.Copy(shelfBack,i,shelfFront,i,3);
+            StockShelf(i/3);
+            for(int j=i;j<i+3;j++) PlayScaleFeedback(shelfFaces[j].rectTransform,.6f,.22f);
         }
 
         private void PaintStorage()
         {
-            TickShelf();
-            for (int i = 0; i < shelfTiles.Length; i++)
+            for(int i=0;i<shelfFront.Length;i++)
             {
-                var shelf = shelfFront[i / 3];
-                int slot = i % 3;
-                if (slot >= shelf.Count) Paint(shelfTiles[i], Panel, "+");
-                else Paint(shelfTiles[i], shelfSelection == i ? Ink : GameColors[shelf[slot] % GameColors.Length],
-                    LoadArt($"Pieces/Animals/{shelf[slot]}") == null ? (shelf[slot] + 1).ToString() : "", true);
-                PaintIcon(shelfTiles[i], slot < shelf.Count ? $"Pieces/Animals/{shelf[slot]}" : null, Background);
+                ShelfItem(shelfShadows[i],shelfBack[i],true);
+                ShelfItem(shelfFaces[i],shelfFront[i],false);
+                bool selected=i==shelfSelection;
+                shelfSlots[i].color=selected ? new Color32(32,61,76,255) : ShelfInterior;
+                shelfFaces[i].rectTransform.anchoredPosition=ShelfPosition(i)+Vector2.up*(selected?12:0);
             }
+            BoardScore();
+            TickShelf();
+        }
+
+        private void TickShelf()
+        {
+            bool expired=gameplayTime>=shelfDeadline;
+            if(draggingShelf>=0 && (expired || !playInput.IsHeld(shelfPointer)))
+            {
+                shelfFaces[draggingShelf].rectTransform.anchoredPosition=ShelfPosition(draggingShelf);
+                shelfSlots[draggingShelf].color=ShelfInterior;
+                HighlightShelf(-1);
+                draggingShelf=shelfSelection=-1;
+            }
+            float chain=Mathf.Clamp01((shelfComboUntil-gameplayTime)/ShelfComboSeconds);
+            SetShelfBar(shelfChain,chain);
+            shelfLabel.enabled=chain>0;
+            SetShelfBar(shelfTime,(shelfDeadline-gameplayTime)/ShelfSeconds);
+            if(expired) Finish("Time up",revive:()=>{
+                shelfMeters.gameObject.SetActive(true);
+                shelfDeadline=gameplayTime+ShelfSeconds;
+                draggingShelf=shelfSelection=-1;
+                PaintStorage();
+            });
         }
     }
 }

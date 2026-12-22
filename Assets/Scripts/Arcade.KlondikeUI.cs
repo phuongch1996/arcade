@@ -69,19 +69,6 @@ namespace PocketArcade
             BindPlayInput(cardTable,PressKlondike,DragKlondike,ReleaseKlondike);
         }
 
-        private void ShowKlondikeSide(FreeCardView view,bool front)
-        {
-            if (!front && view.back==null)
-            {
-                view.back=Art(view.face.transform,FreeArt+"Back"+freeSkin);
-                view.back.preserveAspect=false;
-                Stretch(view.back.rectTransform);
-            }
-            if (view.back!=null) view.back.enabled=!front;
-            view.number.enabled=view.symbol.enabled=front;
-            view.showingFace=front;
-        }
-
         private void RenderKlondike(float duration)
         {
             freeScore.text=score.ToString();
@@ -111,7 +98,7 @@ namespace PocketArcade
                 v.face.color=dim ? new Color32(37,37,37,255) : FreeGrey;
                 v.number.color=DinoInk;
                 v.symbol.color=RedSuit(value) ? new Color32(255,64,52,255) : PocketColors[0];
-                ShowKlondikeSide(v,v.flip ? v.showingFace : up);
+                ShowCardSide(v,v.flip ? v.showingFace : up);
                 if (v.back!=null) v.back.color=dim ? new Color32(180,180,200,255) : Color.white;
             }
             for(int i=0;i<cardStock.Count;i++)
@@ -146,7 +133,7 @@ namespace PocketArcade
                 float w=1;
                 if (v.flip)
                 {
-                    if (t>=.5f && v.showingFace!=v.faceUp) ShowKlondikeSide(v,v.faceUp);
+                    if (t>=.5f && v.showingFace!=v.faceUp) ShowCardSide(v,v.faceUp);
                     w=1-Mathf.Pow(1-Mathf.Abs(2*t-1),3);
                 }
                 r.localScale=new Vector3(size*w,size,1);
@@ -176,12 +163,6 @@ namespace PocketArcade
             cardSource=Pile.None;
         }
 
-        private Vector2 KlLocal(Vector2 screen)
-        {
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(cardTable,screen,canvas.worldCamera,out var p);
-            return p+Vector2.right*360;
-        }
-
         private static bool OnKlCard(Vector2 p,Vector2 top) =>
             p.x>=top.x && p.x<=top.x+100 && p.y<=top.y && p.y>=top.y-150;
 
@@ -189,7 +170,7 @@ namespace PocketArcade
         {
             if (freeHolding || klStockPressed || ended || GameplayPaused) return;
             if (klCheckEnd) { CheckKlondikeEnd(); if (ended) return; }
-            var p=KlLocal(screen);
+            var p=TablePoint(screen);
             if (freeHintUntil>0) RenderKlondike(0);
             if (OnKlCard(p,KlStock)) { klStockPressed=true; return; }
             if (cardWaste.Count>0 && OnKlCard(p,KlWasteTop)) cardSource=Pile.Waste;
@@ -213,7 +194,7 @@ namespace PocketArcade
         private void DragKlondike(Vector2 screen)
         {
             if (!freeHolding) return;
-            klPointer=KlLocal(screen);
+            klPointer=TablePoint(screen);
             ForFreeSelection(v=>v.face.rectTransform.anchoredPosition=v.target+klPointer-freeDown);
         }
 
@@ -240,7 +221,7 @@ namespace PocketArcade
             if (klStockPressed)
             {
                 klStockPressed=false;
-                if (OnKlCard(KlLocal(screen),KlStock)) DrawStock();
+                if (OnKlCard(TablePoint(screen),KlStock)) DrawStock();
                 return;
             }
             if (!freeHolding) return;

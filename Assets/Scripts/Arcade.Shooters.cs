@@ -296,7 +296,6 @@ namespace PocketArcade
             RefreshBubbleAmmo();
             bubbleReloadTime = 0;
             UpdateBubbleReload(0);
-            PlayGameSound("gunshot", .25f);
         }
 
         private void UpdateBubbleReload(float delta)
@@ -315,6 +314,7 @@ namespace PocketArcade
         {
             int[] colors = board.Where(value => value > 0).Distinct().ToArray();
             if (colors.Length == 0 || bubbleSlideTime > 0) return;
+            PlayGameSound("slide_down", .55f, .7f);
             // Flip row parity to keep every existing ball on its original x coordinate.
             Array.Copy(board, 0, board, BubbleW, board.Length - BubbleW);
             Array.Copy(fixedBubbles, 0, fixedBubbles, BubbleW, fixedBubbles.Length - BubbleW);
@@ -402,6 +402,7 @@ namespace PocketArcade
                 if (Mathf.Abs(shot.position.x) > 295)
                 {
                     shot.velocity.x *= -1;
+                    PlayGameSound("pop", .48f, 1.3f);
                     shot.position.x = Mathf.Clamp(shot.position.x, -295, 295);
                 }
                 shot.view.anchoredPosition = shot.position;
@@ -440,6 +441,7 @@ namespace PocketArcade
             int at = attached[0];
             int previousScore = score;
             board[at] = shot.color;
+            PlayGameSound("pop", .46f, .75f);
             if (BubbleAtLimit())
             {
                 DrawBubbles();
@@ -449,11 +451,13 @@ namespace PocketArcade
             var cluster = FloodBubbles(new[] { at }, i => board[i] == shot.color);
             if (cluster.Count >= 3)
             {
-                PlayGameSound("pop");
+                PlayGameSound("pop", .7f, Mathf.Clamp(.8f + cluster.Count * .08f, .8f, 1.6f));
                 foreach (int i in cluster) { board[i] = 0; score += 10; }
+                int beforeDrop = score;
                 var hanging = FloodBubbles(Enumerable.Range(0, BubbleW).Where(i => board[i] > 0), i => board[i] > 0);
                 for (int i = 0; i < board.Length; i++)
                     if (board[i] != 0 && !hanging.Contains(i)) { board[i] = 0; score += 15; }
+                if (score > beforeDrop) PlayGameSound("slide_down", .55f, 1.2f);
                 bubbleMisses = 0;
             }
             else if (++bubbleMisses == level.goal)
@@ -568,189 +572,399 @@ namespace PocketArcade
             SetGameStatus(score.ToString(), $"Best {PlayerPrefs.GetInt(LevelScoreKey())}");
         }
 
+        private const float MarbleSize=44;
         private sealed class TrailMarble
         {
-            public int Color;
+            public int Color,Combo;
+            public float Distance;
             public RectTransform Rect;
+        }
+        private sealed class TrailBall
+        {
+            public Vector2 position,velocity;
+            public int color;
+            public RectTransform view;
+        }
+        [Serializable] private class TrailRound
+        {
+            public int wave,shot,reserve;
+            public int[] colors,combo;
+            public float[] distance;
+            public Vector2[] flying,velocity;
+            public int[] ammunition;
         }
 
         private Vector2[] marbleTrail;
-        private readonly List<TrailMarble> trailMarbles = new();
-        private float trailLead, trailLength, trailCooldown;
-        private int trailStage, trailShot, trailQueued;
-        private RectTransform trailLauncher, trailReserve, trailGuide;
+        private float[] trailOffsets;
+        private readonly List<TrailMarble> trailMarbles=new();
+        private readonly List<TrailBall> trailBalls=new();
+        private float trailLength,trailWaveDelay,trailLost;
+        private int trailStage,trailShot,trailQueued;
+        private RectTransform trailGuide,trailBarrel;
+        private MarbleGraphic trailLauncher,trailReserve,trailTunnel;
+        private float trailReload;
+        private Vector2 trailDirection;
+        private Text trailCombo;
+        private float trailComboUntil;
+        private static readonly Color[] MarbleColors={
+            new Color32(255,93,158,255),new Color32(255,211,25,255),
+            new Color32(42,141,238,255),new Color32(28,205,213,255),
+            new Color32(93,218,81,255),new Color32(178,97,255,255)
+        };
+
+        private static MarbleGraphic TrailArt(Transform parent,string name,MarbleGraphic.Part part,
+            Color tint,float w,float h)
+        {
+            var r=Element(name,parent);
+            r.anchorMin=r.anchorMax=r.pivot=Vector2.one*.5f;
+            r.sizeDelta=new Vector2(w,h);
+            var art=r.gameObject.AddComponent<MarbleGraphic>();
+            art.part=part;
+            art.color=tint;
+            art.raycastTarget=false;
+            return art;
+        }
+
+        private static MarbleGraphic TrailRail(RectTransform holder,Vector2[] path,float scale,float thickness,Color tint)
+        {
+            var size=holder.sizeDelta;
+            var rail=TrailArt(holder,"Marble track",MarbleGraphic.Part.Rail,tint,size.x,size.y);
+            rail.points=scale==1 ? path : Array.ConvertAll(path,p=>p*scale);
+            rail.width=thickness;
+            return rail;
+        }
+
+        private Vector2[] RoutePoints(int route,int divisions=10)
+        {
+            // Rounded corners on the outer and inner loops. Both lanes stay clear of the launcher.
+            Vector2[] bends=levelBook.zumaRoutes[route].points;
+            var path=new List<Vector2>{bends[0]};
+            for(int i=1;i<bends.Length-1;i++)
+            {
+                var a=(bends[i-1]+bends[i])*.5f;
+                var b=(bends[i+1]+bends[i])*.5f;
+                for(int j=0;j<=divisions;j++)
+                {
+                    float t=(float)j/divisions;
+                    path.Add(Vector2.Lerp(Vector2.Lerp(a,bends[i],t),Vector2.Lerp(bends[i],b,t),t));
+                }
+            }
+            path.Add(bends[^1]);
+            return path.ToArray();
+        }
 
         private void StartZuma()
         {
-            trailStage = 1;
-            BeginTrail();
-        }
-
-        private void BeginTrail()
-        {
-            Clear(body);
-            Clear(controls);
-            MakeActionField(548);
+            ArcadeBoard(644,868);
+            gameViewport.gameObject.AddComponent<RectMask2D>();
+            gameStatusPanel.GetComponent<LayoutElement>().preferredHeight=126;
+            status.fontStyle=FontStyle.Normal;
+            status.resizeTextMaxSize=status.fontSize=52;
+            status.GetComponent<LayoutElement>().preferredHeight=64;
+            statusDetail.color=new Color32(207,211,220,255);
+            trailStage=1;
+            trailLost=trailWaveDelay=trailComboUntil=0;
             trailMarbles.Clear();
-            int route = level.content;
-            marbleTrail = levelBook.zumaRoutes[route].points;
-            trailLength = 0;
-            for (int i = 1; i < marbleTrail.Length; i++)
+            trailBalls.Clear();
+            marbleTrail=RoutePoints(level.content);
+            trailOffsets=new float[marbleTrail.Length];
+            for(int i=1;i<marbleTrail.Length;i++)
+                trailOffsets[i]=trailOffsets[i-1]+Vector2.Distance(marbleTrail[i-1],marbleTrail[i]);
+            trailLength=trailOffsets[^1];
+            var railColor=new Color32(45,49,58,255);
+            TrailRail(actionField,RoutePoints(level.content,32),1,22,railColor);
+            trailTunnel=TrailArt(actionField,"Tunnel",MarbleGraphic.Part.Tunnel,railColor,54,54);
+            trailTunnel.rectTransform.anchoredPosition=marbleTrail[^1];
+            trailGuide=null;
+            if(level.aim)
             {
-                Vector2 a = marbleTrail[i-1], b = marbleTrail[i], center = (a+b) / 2;
-                float length = Vector2.Distance(a,b);
-                trailLength += length;
-                var segment = Shape("Marble path", Tile, length + 19, 19, center.x, center.y);
-                Vector2 direction = b - a;
-                segment.localEulerAngles = new Vector3(0, 0, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
+                var guide=TrailArt(actionField,"Sight",MarbleGraphic.Part.Sight,new Color32(118,134,151,219),7,1);
+                guide.width=5;
+                trailGuide=guide.rectTransform;
+                trailGuide.pivot=new Vector2(.5f,0);
             }
-            Vector2 exit = marbleTrail[^1];
-            Shape("Exit", Coral, 41, 55, exit.x, exit.y, "UI/hole_96");
-            trailLead = 350;
-            trailCooldown = 0;
-            for (int i = 0; i < level.initial + Math.Min(trailStage - 1, 4) * 3; i++)
+            trailBarrel=TrailArt(actionField,"Tree frog",MarbleGraphic.Part.Launcher,Color.white,126,122).rectTransform;
+            trailLauncher=TrailOrb("Current",0,MarbleSize);
+            trailReserve=TrailOrb("Reserve",0,26);
+            trailReload=0;
+            trailCombo=BeatText(actionField,"",194,315,256,60,34);
+            trailCombo.color=SunYellow;
+            trailCombo.enabled=false;
+            trailDirection=Vector2.up;
+            if(restoringBoard==null) NewWave();
+            else
             {
-                int color = trailMarbles.Count > 0 && i % 2 == 1 ? trailMarbles[^1].Color : random.Next(level.count);
-                trailMarbles.Add(CreateTrailMarble(color));
+                var data=JsonUtility.FromJson<TrailRound>(restoringBoard.payload);
+                score=restoringBoard.score;
+                trailStage=data.wave;
+                trailShot=data.shot;
+                trailQueued=data.reserve;
+                for(int i=0;i<data.colors.Length;i++)
+                    trailMarbles.Add(CreateMarble(data.colors[i],data.distance[i],data.combo[i]));
+                for(int i=0;i<data.flying.Length;i++) LaunchTrail(data.flying[i],data.velocity[i],data.ammunition[i]);
+                if(trailMarbles.Count==0) trailWaveDelay=.5f;
             }
-            trailShot = random.Next(level.count);
-            trailQueued = random.Next(level.count);
-            Shape("Marble launcher", Accent, 111, 96, -25, -211, "Pieces/Shooters/" + (route + 1));
-            trailLauncher = Marble("Shooter", GameColors[trailShot], 40, -25, -222);
-            trailReserve = Marble("Next", GameColors[trailQueued], 30, 38, -222);
-            trailGuide = level.aim ? Shape("Aim guide", new Color(1, 1, 1, .35f), 0, 3, 0, 0) : null;
-            if (trailGuide != null) trailGuide.gameObject.SetActive(false);
-            Button(Row(controls, 68), "Swap current and next", () =>
-            {
-                (trailShot, trailQueued) = (trailQueued, trailShot);
-                PaintTrailLauncher();
-            }, Tile, 24, icon: "UI/redo_48");
+            captureBoard=()=>JsonUtility.ToJson(new TrailRound {
+                wave=trailStage, shot=trailShot, reserve=trailQueued,
+                colors=trailMarbles.Select(m=>m.Color).ToArray(), combo=trailMarbles.Select(m=>m.Combo).ToArray(),
+                distance=trailMarbles.Select(m=>m.Distance).ToArray(),
+                flying=trailBalls.Select(b=>b.position).ToArray(), velocity=trailBalls.Select(b=>b.velocity).ToArray(),
+                ammunition=trailBalls.Select(b=>b.color).ToArray()
+            });
+            AimTrail(Vector2.up*150,false);
+            BindPlayInput(FullTapArea(),p=>AimTrail(BoardPoint(p),true),p=>AimTrail(BoardPoint(p),true),p=>FireTrail(BoardPoint(p)));
+            BoardScore();
             DrawTrail();
-            tick = TickTrail;
+            tick=()=>AdvanceTrail(Time.unscaledDeltaTime);
         }
 
-        private TrailMarble CreateTrailMarble(int color)
+        private void NewWave()
         {
-            var key = Button(actionField, "", null, GameColors[color], kind: ButtonKind.Piece);
-            key.image.sprite = LoadArt("Pieces/Bubble");
-            var rect = (RectTransform)key.transform;
-            rect.anchorMin = rect.anchorMax = Vector2.one * .5f;
-            rect.sizeDelta = Vector2.one * 38;
-            var marble = new TrailMarble { Color = color, Rect = rect };
-            key.onClick.AddListener(() => ShootTrail(marble));
-            return marble;
-        }
-
-        private void TickTrail()
-        {
-            trailLead += Time.unscaledDeltaTime * (level.speed + (level.endless ? 0 : score / 50 * 10));
-            trailCooldown = Mathf.Max(0, trailCooldown - Time.unscaledDeltaTime);
-            if (trailLead >= trailLength)
+            PlayGameSound("slide_up", .45f);
+            for(int i=0;i<level.initial+Math.Min(12,(trailStage-1)*3);i++)
             {
-                Finish($"Marbles reached the exit. Score {score}", revive: () =>
-                {
-                    trailLead = Mathf.Max(350, trailLength - 300);
-                    trailCooldown = 0;
+                int color=random.Next(level.count);
+                if(i>1 && trailMarbles[i-1].Color==color && trailMarbles[i-2].Color==color)
+                    color=(color+1)%level.count;
+                trailMarbles.Add(CreateMarble(color,260-i*MarbleSize,1));
+            }
+            trailShot=NewTrailColor();
+            trailQueued=NewTrailColor();
+        }
+
+        private MarbleGraphic TrailOrb(string name,int color,float size) =>
+            TrailArt(actionField,name,MarbleGraphic.Part.Orb,MarbleColors[color],size,size);
+
+        private TrailMarble CreateMarble(int color,float distance,int combo) =>
+            new() { Color=color,Distance=distance,Combo=combo,Rect=TrailOrb("Marble",color,MarbleSize).rectTransform };
+
+        private int NewTrailColor()=>trailMarbles.Count==0 ? 0 : trailMarbles[random.Next(trailMarbles.Count)].Color;
+
+        private Vector2 TrailPoint(float distance)
+        {
+            if(distance<=0) return marbleTrail[0];
+            if(distance>=trailLength) return marbleTrail[^1];
+            int n=Array.BinarySearch(trailOffsets,distance);
+            if(n>=0) return marbleTrail[n];
+            n=~n;
+            return Vector2.Lerp(marbleTrail[n-1],marbleTrail[n],Mathf.InverseLerp(trailOffsets[n-1],trailOffsets[n],distance));
+        }
+
+        private void AimTrail(Vector2 target,bool aiming)
+        {
+            if(target.magnitude>53) trailDirection=target.normalized;
+            float angle=Mathf.Atan2(trailDirection.y,trailDirection.x)*Mathf.Rad2Deg-90;
+            trailBarrel.localEulerAngles=Vector3.forward*angle;
+            trailLauncher.color=MarbleColors[trailShot];
+            trailReserve.color=MarbleColors[trailQueued];
+            PositionAmmunition();
+            if(!trailGuide) return;
+            bool visible=aiming && target.magnitude>53;
+            trailGuide.gameObject.SetActive(visible);
+            if(visible) DrawSight();
+        }
+
+        private void PositionAmmunition()
+        {
+            float load=Mathf.SmoothStep(0,1,1-trailReload/.115f);
+            trailLauncher.rectTransform.anchoredPosition=trailDirection*Mathf.Lerp(-10,55,load);
+            trailLauncher.rectTransform.localScale=Vector3.one*Mathf.Lerp(.58f,1,load);
+            trailReserve.rectTransform.anchoredPosition=-trailDirection*10;
+            trailReserve.rectTransform.localScale=Vector3.one*Mathf.Clamp01(load*1.7f);
+        }
+
+        private void DrawSight()
+        {
+            // End at the visible rim of the first hit. Shots start at the center
+            // of the loaded ball, but the line begins just outside its face.
+            const float muzzle=55+MarbleSize*.5f;
+            float length=950;
+            foreach(var marble in trailMarbles)
+            {
+                if(marble.Distance<0) break;
+                Vector2 point=TrailPoint(marble.Distance);
+                float along=Vector2.Dot(point,trailDirection);
+                float side=(point-trailDirection*along).sqrMagnitude;
+                if(along<=55 || side>MarbleSize*MarbleSize*.92f) continue;
+                length=Mathf.Min(length,along-Mathf.Sqrt(Mathf.Max(0,MarbleSize*MarbleSize*.25f-side)));
+            }
+            trailGuide.sizeDelta=new Vector2(7,Mathf.Max(0,length-muzzle));
+            trailGuide.anchoredPosition=trailDirection*muzzle;
+            trailGuide.localRotation=trailBarrel.localRotation;
+        }
+
+        private void FireTrail(Vector2 target)
+        {
+            if(trailGuide) trailGuide.gameObject.SetActive(false);
+            if(ended || trailLost>0 || trailMarbles.Count==0) return;
+            AimTrail(target,false);
+            if(target.magnitude<=53) (trailShot,trailQueued)=(trailQueued,trailShot);
+            else
+            {
+                LaunchTrail(trailDirection*55,trailDirection*1120,trailShot);
+                trailShot=trailQueued;
+                trailQueued=NewTrailColor();
+                PlayGameSound("slide_up");
+            }
+            trailReload=.115f;
+            AimTrail(target,false);
+        }
+
+        private void LaunchTrail(Vector2 position,Vector2 velocity,int color)
+        {
+            var r=TrailOrb("Shot",color,MarbleSize).rectTransform;
+            r.anchoredPosition=position;
+            trailBalls.Add(new TrailBall { position=position,velocity=velocity,color=color,view=r });
+        }
+
+        private void AdvanceTrail(float dt)
+        {
+            if(ended) return;
+            if(trailReload>0)
+            {
+                trailReload=Mathf.Max(0,trailReload-dt);
+                PositionAmmunition();
+            }
+            if(trailLost>0)
+            {
+                trailLost+=dt;
+                if(trailLost>.45f) Finish("Tunnel reached",revive:()=>{
+                    foreach(var m in trailMarbles) m.Distance-=trailLength*.32f;
+                    trailLost=0;
                     DrawTrail();
                 });
                 return;
             }
-            if (trailGuide != null)
+            if(trailWaveDelay>0)
             {
-                bool active = RectTransformUtility.ScreenPointToLocalPointInRectangle(actionField, Input.mousePosition,
-                    canvas.worldCamera, out var aim) && actionField.rect.Contains(aim) && Input.GetMouseButton(0);
-                trailGuide.gameObject.SetActive(active);
-                if (active)
+                trailWaveDelay-=dt;
+                if(trailWaveDelay>0) return;
+                trailStage++;
+                NewWave();
+                AimTrail(Vector2.zero,false);
+            }
+            // Substep so two fast shots cannot tunnel through a moving marble on a slow frame.
+            while(dt>0 && trailMarbles.Count>0)
+            {
+                float step=Mathf.Min(dt,.009f);
+                dt-=step;
+                AdvanceChain(step);
+                for(int i=0;i<trailBalls.Count && trailMarbles.Count>0;i++)
                 {
-                    Vector2 from = trailLauncher.anchoredPosition;
-                    Vector2 direction = aim - from;
-                    trailGuide.anchoredPosition = (aim + from) * .5f;
-                    trailGuide.sizeDelta = new Vector2(direction.magnitude, 3);
-                    trailGuide.localEulerAngles = new Vector3(0, 0, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
+                    var ball=trailBalls[i];
+                    ball.position+=ball.velocity*step;
+                    ball.view.anchoredPosition=ball.position;
+                    int hit=-1;
+                    float nearest=MarbleSize*MarbleSize*.92f;
+                    for(int j=0;j<trailMarbles.Count;j++)
+                    {
+                        var m=trailMarbles[j];
+                        if(m.Distance<0) break;
+                        float sqr=(TrailPoint(m.Distance)-ball.position).sqrMagnitude;
+                        if(sqr<nearest) { nearest=sqr; hit=j; }
+                    }
+                    if(hit>=0) InsertMarble(hit,ball.position,ball.color);
+                    else if(Mathf.Abs(ball.position.x)<380 && Mathf.Abs(ball.position.y)<535) continue;
+                    Destroy(ball.view.gameObject);
+                    trailBalls.RemoveAt(i--);
                 }
+                if(trailMarbles.Count>0 && trailMarbles[0].Distance>=trailLength)
+                {
+                    trailLost=.001f;
+                    if(trailGuide) trailGuide.gameObject.SetActive(false);
+                    break;
+                }
+            }
+            if(trailMarbles.Count==0)
+            {
+                trailWaveDelay=.65f;
+                if(trailGuide) trailGuide.gameObject.SetActive(false);
+                foreach(var ball in trailBalls) Destroy(ball.view.gameObject);
+                trailBalls.Clear();
             }
             DrawTrail();
         }
 
-        private void ShootTrail(TrailMarble target)
+        private void AdvanceChain(float dt)
         {
-            if (ended || trailCooldown > 0 || tick == null) return;
-            int at = trailMarbles.IndexOf(target);
-            if (at < 0) return;
-            var marble = CreateTrailMarble(trailShot);
-            trailMarbles.Insert(at + 1, marble);
-            int combo = 1;
-            int count = RemoveTrailRun(at + 1, out int gap, combo);
-            if (count > 0)
+            float speed=level.speed*(level.endless?1:1+.08f*(trailStage-1));
+            int gap=-1;
+            for(int i=1;i<trailMarbles.Count;i++)
+                if(trailMarbles[i-1].Distance-trailMarbles[i].Distance>MarbleSize+.1f) { gap=i; break; }
+            bool attract=gap>0 && trailMarbles[gap-1].Color==trailMarbles[gap].Color;
+            float forward=speed*dt;
+            float retreat=0;
+            if(gap>0) retreat=Mathf.Max(attract ? -350*dt : 0,
+                trailMarbles[gap].Distance+forward+MarbleSize-trailMarbles[gap-1].Distance);
+            for(int i=0;i<trailMarbles.Count;i++)
             {
-                while (gap > 0 && gap < trailMarbles.Count &&
-                       trailMarbles[gap - 1].Color == trailMarbles[gap].Color)
-                {
-                    int cascade = RemoveTrailRun(gap, out int nextGap, ++combo);
-                    if (cascade == 0) break;
-                    count += cascade;
-                    gap = nextGap;
-                }
-                trailLead = Mathf.Max(80, trailLead - 24 - count * 8);
+                var marble = trailMarbles[i];
+                float previous = marble.Distance;
+                marble.Distance += i<gap ? retreat : forward;
+                if (previous < 0 && marble.Distance >= 0) PlayGameSound("slide_up", .4f);
             }
-            trailShot = trailMarbles.Any(m => m.Color == trailQueued) ? trailQueued : NewTrailColor();
-            trailQueued = NewTrailColor();
-            PaintTrailLauncher();
-            trailCooldown = .19f;
-            DrawTrail();
-            if (trailMarbles.Count != 0) return;
-            tick = null;
-            Clear(controls);
-            Button(Row(controls, 66), "Next wave", () => { trailStage++; BeginTrail(); }, Accent, icon: "UI/right_48");
+            if(gap>0 && trailMarbles[gap-1].Distance-trailMarbles[gap].Distance<=MarbleSize+.1f)
+            {
+                int combo=trailMarbles[gap].Combo;
+                trailMarbles[gap].Combo=1;
+                if(attract) ResolveMarbles(gap,combo);
+            }
         }
 
-        private int RemoveTrailRun(int at, out int gap, int combo)
+        private void InsertMarble(int hit,Vector2 contact,int color)
         {
-            gap = at;
-            if (at < 0 || at >= trailMarbles.Count) return 0;
-            int color = trailMarbles[at].Color;
-            int first = at, last = at;
-            while (first > 0 && trailMarbles[first-1].Color == color) first--;
-            while (last < trailMarbles.Count - 1 && trailMarbles[last+1].Color == color) last++;
-            int count = last - first + 1;
-            if (count < 3) return 0;
-            for (int i = first; i <= last; i++) Destroy(trailMarbles[i].Rect.gameObject);
-            trailMarbles.RemoveRange(first,count);
-            score += count * combo;
-            PlayGameSound("pop");
-            gap = first;
-            return count;
+            float s=trailMarbles[hit].Distance;
+            bool ahead=Vector2.Dot(contact-TrailPoint(s),TrailPoint(s+3)-TrailPoint(s-3))>=0;
+            int n=ahead?hit:hit+1;
+            float target=ahead ? s+MarbleSize : s;
+            if(n<trailMarbles.Count) target=Mathf.Max(target,trailMarbles[n].Distance+MarbleSize);
+            trailMarbles.Insert(n,CreateMarble(color,target,1));
+            for(int i=n-1;i>=0;i--)
+                trailMarbles[i].Distance=Mathf.Max(trailMarbles[i].Distance,trailMarbles[i+1].Distance+MarbleSize);
+            PlayScaleFeedback(trailMarbles[n].Rect,.72f,.12f);
+            ResolveMarbles(n,1);
         }
 
-        private int NewTrailColor() => trailMarbles.Count == 0 ? 0 : trailMarbles[random.Next(trailMarbles.Count)].Color;
-
-        private void PaintTrailLauncher()
+        private void ResolveMarbles(int at,int combo)
         {
-            trailLauncher.GetComponent<Image>().color = GameColors[trailShot];
-            trailReserve.GetComponent<Image>().color = GameColors[trailQueued];
+            int a=at,b=at,color=trailMarbles[at].Color;
+            bool Linked(int i,int j)=>trailMarbles[j].Color==color &&
+                Mathf.Abs(trailMarbles[i].Distance-trailMarbles[j].Distance)<=MarbleSize+.1f;
+            while(a>0 && Linked(a,a-1)) a--;
+            while(b+1<trailMarbles.Count && Linked(b,b+1)) b++;
+            if(b-a<2) return;
+            for(int i=a;i<=b;i++)
+            {
+                var m=trailMarbles[i];
+                if(m.Distance>=0) Spark(TrailPoint(m.Distance),MarbleColors[color],6);
+                Destroy(m.Rect.gameObject);
+            }
+            int points=(b-a+1)*combo;
+            trailMarbles.RemoveRange(a,b-a+1);
+            if(a>0 && a<trailMarbles.Count) trailMarbles[a].Combo=combo+1;
+            score+=points;
+            trailCombo.text=combo>1 ? $"+{points}   ×{combo}" : "+"+points;
+            trailComboUntil=gameplayTime+.75f;
+            PlayGameSound("pop", .7f, 1f + (combo - 1) * .05f);
+            BoardScore();
+            if(trailMarbles.Count==0) return;
+            if(!trailMarbles.Any(m=>m.Color==trailShot)) trailShot=NewTrailColor();
+            if(!trailMarbles.Any(m=>m.Color==trailQueued)) trailQueued=NewTrailColor();
+            AimTrail(trailDirection*100,trailGuide && trailGuide.gameObject.activeSelf);
         }
 
         private void DrawTrail()
         {
-            SetGameStatus($"Score {score}", $"Wave {trailStage}   ·   Marbles {trailMarbles.Count}");
-            for (int i = 0; i < trailMarbles.Count; i++)
+            if(trailGuide && trailGuide.gameObject.activeSelf) DrawSight();
+            bool danger=trailMarbles.Count>0 && trailMarbles[0].Distance>trailLength-MarbleSize*5;
+            trailTunnel.color=danger ? new Color32(205,58,83,255) : new Color32(45,49,58,255);
+            trailTunnel.rectTransform.localEulerAngles=Vector3.back*(gameplayTime*32);
+            trailCombo.enabled=gameplayTime<trailComboUntil;
+            foreach(var m in trailMarbles)
             {
-                var marble = trailMarbles[i];
-                float offset = trailLead - i * 40;
-                marble.Rect.gameObject.SetActive(offset >= 0);
-                if (offset < 0) continue;
-                for (int segment = 1; segment < marbleTrail.Length; segment++)
-                {
-                    var a = marbleTrail[segment-1];
-                    var b = marbleTrail[segment];
-                    float distance = Vector2.Distance(a,b);
-                    if (offset <= distance || segment == marbleTrail.Length - 1)
-                    {
-                        marble.Rect.anchoredPosition = Vector2.Lerp(a,b,offset / distance);
-                        break;
-                    }
-                    offset -= distance;
-                }
+                bool shown=m.Distance>=0;
+                if(m.Rect.gameObject.activeSelf!=shown) m.Rect.gameObject.SetActive(shown);
+                if(shown) m.Rect.anchoredPosition=TrailPoint(m.Distance);
             }
         }
     }

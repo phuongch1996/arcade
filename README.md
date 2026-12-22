@@ -1,6 +1,6 @@
 # Pocket Arcade
 
-Hộp **37 mini-game offline** trong Unity **6000.3.30f1**. Mở thư mục dự án trong Unity Hub, mở scene `Assets/Scenes/PocketArcade.unity` và nhấn **Play**. Scene đã có trong Build Settings.
+Hộp **35 mini-game offline** trong Unity **6000.3.30f1**. Mở thư mục dự án trong Unity Hub, mở scene `Assets/Scenes/PocketArcade.unity` và nhấn **Play**. Scene đã có trong Build Settings.
 
 Danh mục dựa trên 38 mini-game được đóng gói trong `1089194.apk` (`games.qkabi.offlinegames`). Pocket Arcade dùng gameplay, bố cục và nội dung được triển khai trong Unity. Các trò có thể chơi bằng chuột hoặc thao tác chạm. Một số trò còn hỗ trợ bàn phím. Điểm cao lưu cục bộ bằng PlayerPrefs.
 
@@ -16,7 +16,7 @@ Hình và âm thanh đang dùng nằm trong `Assets/Resources/ArcadeArt`. Các h
 
 ## Bộ màn và chế độ
 
-Bộ dữ liệu tại `Assets/Resources/ArcadeLevels/LevelSets.json` khai báo 99 cấu hình cho 37 trò. Có 30 trò cho chọn độ khó, chế độ hoặc thông số, và 7 trò vào thẳng. Mỗi bài Beat Blocks có ba độ khó. Các trò sinh bàn hoặc bài xáo sử dụng cách triển khai của Pocket Arcade.
+Bộ dữ liệu tại `Assets/Resources/ArcadeLevels/LevelSets.json` khai báo 97 cấu hình cho 35 trò. Có 29 trò có nhiều cấu hình và 6 trò có một cấu hình. Mỗi bài Beat Blocks có ba độ khó. Các trò sinh bàn hoặc bài xáo sử dụng cách triển khai của Pocket Arcade.
 
 Trong ván, **Modes** quay lại màn chọn nếu trò có lựa chọn. **Restart** dùng lại seed và cấu hình của lượt. **Play again** tạo seed mới với cấu hình đó. Beat Blocks cho chọn độ khó, độ trễ, bài hát và hình nốt trong cùng một bảng.
 
@@ -40,7 +40,6 @@ Trong ván, **Modes** quay lại màn chọn nếu trò có lựa chọn. **Rest
 | Klondike Solitaire | Klondike Solitaire | Xếp xen màu. Ba độ khó rút một, hai hoặc ba lá mỗi lượt. |
 | Klotski | Number Slide | Vuốt ô số trên bảng 3 × 3 đến 9 × 9. Chơi tính thời gian hoặc số nước. |
 | Liquid Sort | Liquid Sort | Dồn các lớp cùng màu vào chung ống. Ba mức dùng 6, 10 hoặc 15 ống. |
-| Ludo | Ludo | Đổ xúc xắc, chạy vòng, bắt quân và về đích. |
 | Memory Card | Memory Pairs | Lật hai quân bài để tìm cặp giống nhau trên bảng 6 × 6, 8 × 8 hoặc 10 × 10. |
 | Memory Key | Memory Keys | Ghi nhớ rồi lặp lại đúng thứ tự phím sáng. |
 | Minesweeper | Minesweeper | Mở ô an toàn trên bảng 13 cột. Chọn ba độ khó hoặc chỉnh hàng, số mìn và thời gian. |
@@ -54,10 +53,9 @@ Trong ván, **Modes** quay lại màn chọn nếu trò có lựa chọn. **Rest
 | Step Up | Stair Dash | Chọn đúng bậc trái hoặc phải trước khi hết giờ. |
 | Storage Frenzy | Shelf Sort | Chuyển món giữa các kệ và gom ba món cùng loại. |
 | Sudoku | Sudoku | Điền bảng 9 × 9 ở một trong ba mức. Mỗi bảng sinh có một nghiệm. |
-| Switch | Lights and Loot | Bật đèn rồi tắt để nhận thưởng khi kho báu xuất hiện. |
 | Tetris | Falling Blocks | Xoay và thả khối trên bảng 10 × 20. Chế độ Endless cho chỉnh tốc độ 1–10. |
 | Tic-Tac-Toe | Tic-Tac-Toe | Chơi với máy ở ba độ khó hoặc hai người chung thiết bị. |
 | Tower Stack | Tower Stack | Canh lúc thả sàn và giữ phần giao với sàn dưới. |
 | Zuma | Marble Trail | Chạm vào viên trên đường để bắn, ghép nhóm ít nhất ba viên cùng màu. |
 
-TCG là mục sưu tầm thẻ của APK, nằm ngoài danh mục 37 trò của dự án.
+TCG là mục sưu tầm thẻ của APK, nằm ngoài danh mục 35 trò của dự án.

@@ -22,49 +22,18 @@ namespace PocketArcade
             new Color32(162,33,255,255), new Color32(0,197,0,255),
             new Color32(255,98,0,255), new Color32(0,154,255,255)
         };
-        private readonly Dictionary<Game, Sprite[]> gameCovers = new();
 
-        private Image GameCover(Transform parent, Game game, Color? background = null)
+        private Image GameCover(Transform parent, Game game, Color background)
         {
             var rect = Element("Cover " + game, parent);
             var image = rect.gameObject.AddComponent<Image>();
-            StyleFrame(image, background ?? Color.Lerp(ShellBackdrop, GameColors[(int)game % GameColors.Length], .26f));
+            StyleFrame(image, background);
             image.raycastTarget = false;
-            if (HasPocketArt(game))
-            {
-                var artwork = Art(rect,"Pocket/Home/" + game);
-                Stretch(artwork.rectTransform);
-                artwork.rectTransform.offsetMin = new Vector2(8,5);
-                artwork.rectTransform.offsetMax = new Vector2(-14,-16);
-                return image;
-            }
-            if (!gameCovers.TryGetValue(game, out Sprite[] layers))
-            {
-                var items = new List<Sprite>();
-                string key = "Covers/" + game + "/";
-                for (int i = 0; i < 12; i++)
-                {
-                    var sprite = LoadArt(key + i);
-                    if (sprite == null) break;
-                    items.Add(sprite);
-                }
-                layers = items.ToArray();
-                gameCovers.Add(game, layers);
-            }
-
-            for (int i = 0; i < layers.Length; i++)
-            {
-                var layer = Element("Artwork layer " + i, rect);
-                Stretch(layer);
-                layer.offsetMin = new Vector2(5, 5);
-                layer.offsetMax = -layer.offsetMin;
-                var graphic = layer.gameObject.AddComponent<Image>();
-                graphic.sprite = layers[i];
-                graphic.color = layers.Length == 1 || i == layers.Length - 1 ? Ink :
-                    GameColors[(i + (int)game) % GameColors.Length];
-                graphic.preserveAspect = true;
-                graphic.raycastTarget = false;
-            }
+            // The Home illustration is independent of the in-game toolbar theme.
+            var artwork = Art(rect, "Pocket/Home/" + game);
+            Stretch(artwork.rectTransform);
+            artwork.rectTransform.offsetMin = new Vector2(8, 6);
+            artwork.rectTransform.offsetMax = new Vector2(-14, -16);
             return image;
         }
 

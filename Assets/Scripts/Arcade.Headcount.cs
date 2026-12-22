@@ -168,7 +168,6 @@ namespace PocketArcade
             if (guess!=headAnswer)
             {
                 headPrevious.gameObject.SetActive(false);
-                PlayGameSound("lost");
                 Finish($"Score {score}",revive:ResetHeadRoom);
                 return;
             }
@@ -176,7 +175,6 @@ namespace PocketArcade
             score+=headRoom.Count;
             headScore.text=score.ToString();
             headPrevious.text=headAnswer.ToString();
-            PlayGameSound("fill");
             BeginHeadWave();
         }
     }

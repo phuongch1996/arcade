@@ -68,7 +68,7 @@ namespace PocketArcade
             return face;
         }
 
-        private static Button BeatClick(Image image,Action action)
+        private Button BeatClick(Image image,Action action, bool clickSound = true)
         {
             image.raycastTarget = true;
             var button = image.gameObject.AddComponent<Button>();
@@ -76,11 +76,15 @@ namespace PocketArcade
             var colors = button.colors;
             colors.selectedColor = Color.white;
             button.colors = colors;
-            button.onClick.AddListener(() => action());
+            button.onClick.AddListener(() =>
+            {
+                if (clickSound) PlayGameSound("click", .35f);
+                action();
+            });
             return button;
         }
 
-        private Slider BeatRange(Transform panel,string title,int top,int width,int min,int max,int value,Action<int> changed,bool numeric=false)
+        private Slider BeatRange(Transform panel,string title,int top,int width,int min,int max,int value,Action<int> changed,bool numeric=false,Func<int,string> format=null)
         {
             BeatText(panel,title,14,top,106,68,26,TextAnchor.MiddleLeft);
             var bar = BeatBox(panel,title+" slider",124,top,width,68,BeatBlue);
@@ -105,8 +109,8 @@ namespace PocketArcade
             slider.value = value;
             void Render(int n)
             {
-                caption.text = numeric ? n.ToString() : max==2 ? BeatModes[n] : n+" ms";
-                caption.alignment = n > (min+max)*.55f ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
+                caption.text = format!=null ? format(n) : numeric ? n.ToString() : max==2 ? BeatModes[n] : n+" ms";
+                caption.alignment = n > (min+slider.maxValue)*.55f ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
             }
             Render(value);
             slider.onValueChanged.AddListener(v=>{ Render((int)v); changed((int)v); });
@@ -255,37 +259,42 @@ namespace PocketArcade
             var panel=OpenGameOverlay("Offset calibration");
             Label(panel,"Tap with the pulse",34,55,Ink);
             var lamp=Label(panel,"Ready",35,80,BeatCyan);
-            double start=AudioSettings.dspTime+.8;
+            if (metronome == null) metronome = AddAudioSource(true, .65f);
+            metronome.Stop();
+            metronome.clip = LoadGameAudio("Shared/metronome");
+            if (metronome.clip == null) { CloseGameOverlay(); return; }
+            metronome.mute = !SoundOn;
+            // Four beats per loop. The first transient is 100 ms after the start of this MP3.
+            double interval = metronome.clip.length / 4.0;
+            double start = AudioSettings.dspTime + .8;
+            metronome.PlayScheduled(start - .1);
             var taps=new System.Collections.Generic.List<int>();
             int previous=-1;
             AddGameMenuAction(panel,"Tap","Tap","UI/stopwatch_48",SkyTheme,()=>{
                 double elapsed=AudioSettings.dspTime-start;
-                int pulse=Mathf.RoundToInt((float)(elapsed/.75));
+                int pulse=Mathf.RoundToInt((float)(elapsed/interval));
                 if(pulse<=previous || elapsed<0)return;
                 previous=pulse;
-                taps.Add(Mathf.Clamp(Mathf.RoundToInt((float)(elapsed-pulse*.75)*1000),0,300));
+                taps.Add(Mathf.Clamp(Mathf.RoundToInt((float)(elapsed-pulse*interval)*1000),0,300));
                 if(taps.Count<5)return;
                 taps.Sort();
                 beatOffsetSlider.value=taps[2];
                 CloseGameOverlay();
             });
             AddGameMenuAction(panel,"Cancel","Cancel","UI/cross_48",AmberTheme,CloseGameOverlay);
-            StartCoroutine(BeatPulse(lamp,start,()=>taps.Count));
+            StartCoroutine(BeatPulse(lamp,start,interval,()=>taps.Count));
         }
 
-        private System.Collections.IEnumerator BeatPulse(Text lamp,double start,Func<int> count)
+        private System.Collections.IEnumerator BeatPulse(Text lamp,double start,double interval,Func<int> count)
         {
-            int previous=-1;
             while(lamp!=null && lamp.isActiveAndEnabled)
             {
                 double elapsed=AudioSettings.dspTime-start;
                 if(elapsed>=0)
                 {
-                    int pulse=(int)(elapsed/.75);
-                    if(previous!=pulse){ previous=pulse; PlayGameSound("click"); }
                     lamp.text=$"{count()} / 5";
-                    lamp.color=elapsed% .75<.17?Color.white:BeatCyan;
-                    lamp.transform.localScale=Vector3.one*(elapsed% .75<.17?1.3f:1);
+                    lamp.color=elapsed % interval<.17?Color.white:BeatCyan;
+                    lamp.transform.localScale=Vector3.one*(elapsed % interval<.17?1.3f:1);
                 }
                 yield return null;
             }

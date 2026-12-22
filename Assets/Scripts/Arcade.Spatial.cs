@@ -186,10 +186,10 @@ namespace PocketArcade
         private void OnApplicationPause(bool paused)
         {
             if (paused && current == Game.BubbleShooter) CancelBubbleAim();
-            if (paused) { SaveArrowProgress(); SaveBubbleRound(); SaveFreeRound(); SaveKlondikeRound(); SaveSlide(); SaveOrchard(); }
+            if (paused) { SaveArrowProgress(); SaveBubbleRound(); SaveFreeRound(); SaveKlondikeRound(); SaveSpiderRound(); SaveSlide(); SaveLiquid(); SaveOrchard(); SaveBoardRound(); }
         }
 
-        private void OnApplicationQuit() { SaveArrowProgress(); SaveBubbleRound(); SaveFreeRound(); SaveKlondikeRound(); SaveSlide(); SaveOrchard(); }
+        private void OnApplicationQuit() { SaveArrowProgress(); SaveBubbleRound(); SaveFreeRound(); SaveKlondikeRound(); SaveSpiderRound(); SaveSlide(); SaveLiquid(); SaveOrchard(); SaveBoardRound(); }
 
         private int ArrowNeighbor(int cell, int direction)
         {

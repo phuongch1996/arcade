@@ -114,6 +114,6 @@ public static partial class PocketArt {
     static void Drop(string c){P("M0 -21 Q25 5 13 16 Q0 26 -13 16 Q-25 5 0 -21Z",c);L("M-10 5 Q-10 10 -5 12",ink,3);}
     public static void Render(string path){
         folder=path;CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        Covers(); Cards(); Controls(); Pieces(); Characters();Extras();
+        Covers(); ShopSet(path); ThemeSet(path); Cards(); RenderSpider(path); Controls(); Pieces(); Characters();Extras();PairSet(path);
     }
 }

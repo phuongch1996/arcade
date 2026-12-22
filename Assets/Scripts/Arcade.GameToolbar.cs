@@ -92,11 +92,10 @@ namespace PocketArcade
             Size((RectTransform)button.transform, ToolbarButtonWidth, HeaderButtonSize);
             var face = button.image;
             face.sprite = LoadArt("UI/Tile");
-            face.color = HasPocketArt(current) ? BeatBlue : new Color32(43, 174, 192, 255);
             face.pixelsPerUnitMultiplier = 1.6f;
             face.rectTransform.offsetMin = new Vector2(0, 5);
             var depth = face.gameObject.AddComponent<Shadow>();
-            depth.effectColor = HasPocketArt(current) ? new Color32(0,17,139,255) : new Color32(10, 98, 148, 255);
+            BindTheme(face, ThemePart.Button);
             depth.effectDistance = new Vector2(0, -5);
             var glyph = button.transform.Find("Button icon").GetComponent<Image>();
             glyph.GetComponent<Shadow>().enabled = false;
@@ -113,7 +112,7 @@ namespace PocketArcade
             string instructions = current == Game.Balloon
                 ? $"Tap the field to fire one arrow. Pop at least {level.goal}/{level.count} balloons to win."
                 : entry.Description;
-            Label(panel, instructions, 26, (PlayingFreeCell || PlayingKlondike) ? 310 : current is Game.Gomoku or Game.Headcount or Game.Horse ? 136 : 94, Ink);
+            Label(panel, instructions, 26, (PlayingFreeCell || PlayingKlondike || PlayingSpider) ? 310 : current is Game.Gomoku or Game.Headcount or Game.Horse or Game.LiquidSort or Game.MemoryCard or Game.MemoryKey or Game.Minesweeper or Game.Quick100 or Game.Schulte or Game.SlidingPuzzle or Game.Snake or Game.Pong || HasArcadeBoard(current) ? 136 : 94, Ink);
             AddGameMenuAction(panel, "Close rules", "Close", "UI/cross_48", AmberTheme, CloseGameOverlay);
         }
 
@@ -126,10 +125,25 @@ namespace PocketArcade
             }
 
             var panel = OpenGameOverlay("Game pause");
-            if ((current is Game.FallDown or Game.FreeCell or Game.Klondike or Game.FruitMerge or Game.Gomoku or Game.Headcount or Game.Horse) && !ended)
+            if ((current is Game.FallDown or Game.FreeCell or Game.Klondike or Game.Spider or Game.FruitMerge or Game.Gomoku or Game.Headcount or Game.Horse or Game.LiquidSort or Game.MemoryCard or Game.MemoryKey or Game.Minesweeper or Game.Quick100 or Game.Schulte or Game.SlidingPuzzle or Game.Snake or Game.Pong || HasArcadeBoard(current)) && !ended)
             {
                 panel.sizeDelta = new Vector2(370,0);
                 Label(panel,"Paused",38,58,DinoInk);
+                if(current==Game.Sudoku)
+                {
+                    panel.sizeDelta=new Vector2(492,0);
+                    GridOptions((title,value,change)=>{
+                        var option=Element("Grid option",panel);
+                        Size(option,-1,68);
+                        QuickToggle(option,title,436,value,b=>{ change(b); DrawNumberGrid(); });
+                    });
+                }
+                if (current == Game.Quick100)
+                {
+                    var hintRow=Element("Hint option",panel);
+                    Size(hintRow,-1,68);
+                    QuickToggle(hintRow,"Hint",334,quickHints,SetQuickHints);
+                }
                 var row = Row(panel,68);
                 row.GetComponent<HorizontalLayoutGroup>().spacing = 24;
                 DotActionStyle(Button(row,"Reset",()=>ChooseLevel(current),SkyTheme,26,icon:"UI/reset_48"));
@@ -156,12 +170,13 @@ namespace PocketArcade
             layout.childAlignment = TextAnchor.MiddleCenter;
             var button = Button(row, label, action, color, 26, icon: icon);
             button.name = name;
-            if (current is Game.DotsAndBoxes or Game.FallDown or Game.FreeCell or Game.Klondike or Game.FruitMerge or Game.Gomoku or Game.Headcount or Game.Horse) DotActionStyle(button);
+            if (current is Game.DotsAndBoxes or Game.FallDown or Game.FreeCell or Game.Klondike or Game.Spider or Game.FruitMerge or Game.Gomoku or Game.Headcount or Game.Horse or Game.LiquidSort or Game.MemoryCard or Game.MemoryKey or Game.Minesweeper or Game.Quick100 or Game.Schulte or Game.SlidingPuzzle or Game.Snake or Game.Pong || HasArcadeBoard(current)) DotActionStyle(button);
             FitActionButton(button.GetComponentInChildren<Text>());
         }
 
         private RectTransform OpenGameOverlay(string name)
         {
+            if (metronome != null) metronome.Stop();
             if (current == Game.BubbleShooter) CancelBubbleAim();
             else if (playInput != null) playInput.Cancel();
             if (gameOverlay != null)
@@ -172,6 +187,7 @@ namespace PocketArcade
             var pageInput = page.GetComponent<CanvasGroup>();
             if (pageInput == null) pageInput = page.gameObject.AddComponent<CanvasGroup>();
             pageInput.interactable = pageInput.blocksRaycasts = false;
+            themeViews.RemoveAll(view => view.image == null);
             gameOverlay = Element(name, page);
             gameOverlay.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             gameOverlay.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
@@ -201,6 +217,7 @@ namespace PocketArcade
 
         private void CloseGameOverlay()
         {
+            if (metronome != null) metronome.Stop();
             gameOverlay.gameObject.SetActive(false);
             Destroy(gameOverlay.gameObject);
             gameOverlay = null;
@@ -218,12 +235,12 @@ namespace PocketArcade
             popup.sizeDelta = new Vector2(width, 0);
             popup.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var surface = popup.gameObject.AddComponent<Image>();
-            if (current is Game.DotsAndBoxes or Game.FallDown or Game.FreeCell or Game.Klondike or Game.FruitMerge or Game.Gomoku or Game.Headcount or Game.Horse)
-            {
-                veil.GetComponent<Image>().color = new Color(0,0,0,.69f);
-                DotTile(surface,DotBackground,.7f);
-            }
-            else StyleFrame(surface, GamePageColor);
+            veil.GetComponent<Image>().color = new Color(0, 0, 0, .69f);
+            StyleFrame(surface, PageColor, .9f);
+            BindTheme(surface, ThemePart.Surface);
+            var rim = surface.gameObject.AddComponent<Outline>();
+            rim.effectColor = ActivePalette.Edge;
+            rim.effectDistance = new Vector2(2, -2);
             FadeIn(popup);
             return popup;
         }
