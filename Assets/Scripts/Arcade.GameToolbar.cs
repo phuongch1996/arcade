@@ -18,7 +18,7 @@ namespace PocketArcade
         private RectTransform gameStatusPanel;
         private LayoutElement hudActionSpacer;
         private Text statusDetail;
-        private bool GameplayPaused => gameOverlay != null || shop != null;
+        private bool GameplayPaused => AdBlocking || UiMoving || gameOverlay != null || shop != null;
 
         private void BuildGameStatus(bool landscape)
         {
@@ -76,7 +76,7 @@ namespace PocketArcade
             layout.childAlignment = TextAnchor.MiddleRight;
             layout.childForceExpandWidth = false;
             row.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
-            ToolbarIcon(row, "Library", "UI/home_48", Home);
+            ToolbarIcon(row, "Library", "UI/home_48", ReturnToLibrary);
             toolbarCenter = Element("Toolbar center", row);
             toolbarCenter.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             ToolbarIcon(row, "How to play", "UI/info_48", ShowGameInfo);
@@ -104,16 +104,27 @@ namespace PocketArcade
             return button;
         }
 
+        private static string InstructionsKey(Game game) => "arcade.instructions." + game;
+
         private void ShowGameInfo()
         {
             var entry = Array.Find(Catalog, item => item.Id == current);
             var panel = OpenGameOverlay("Game instructions");
-            Label(panel, entry.Title, 36, 56, Ink).fontStyle = FontStyle.Bold;
-            string instructions = current == Game.Balloon
-                ? $"Tap the field to fire one arrow. Pop at least {level.goal}/{level.count} balloons to win."
+            panel.sizeDelta = new Vector2(UsesLandscape(current) ? 660 : 560, 0);
+            var layout = panel.GetComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(32, 32, 28, 32);
+            layout.spacing = 16;
+            var icon = Art(panel, "Pocket/Home/" + current);
+            Size(icon.rectTransform, -1, UsesLandscape(current) ? 84 : 112);
+            Label(panel, entry.Title, 38, 52, Ink).fontStyle = FontStyle.Bold;
+            string instructions = current == Game.Balloon && level != null
+                ? $"Tap to fire your only arrow. Pop at least {level.goal} of the {level.count} balloons before they cross the dashed line."
                 : entry.Description;
-            Label(panel, instructions, 26, (PlayingFreeCell || PlayingKlondike || PlayingSpider) ? 310 : current is Game.Gomoku or Game.Headcount or Game.Horse or Game.LiquidSort or Game.MemoryCard or Game.MemoryKey or Game.Minesweeper or Game.Quick100 or Game.Schulte or Game.SlidingPuzzle or Game.Snake or Game.Pong || HasArcadeBoard(current) ? 136 : 94, Ink);
-            AddGameMenuAction(panel, "Close rules", "Close", "UI/cross_48", AmberTheme, CloseGameOverlay);
+            // Let the text supply its wrapped height, including the longer card game rules.
+            var rules = Label(panel, instructions, 28, -1, Ink);
+            rules.name = "Instructions";
+            rules.lineSpacing = 1.1f;
+            AddGameMenuAction(panel, "Close rules", "Got it", "UI/tick_48", LimeTheme, CloseGameOverlay);
         }
 
         private void ToggleGamePause()
@@ -125,6 +136,7 @@ namespace PocketArcade
             }
 
             var panel = OpenGameOverlay("Game pause");
+            OfferAdBreak(panel);
             if ((current is Game.FallDown or Game.FreeCell or Game.Klondike or Game.Spider or Game.FruitMerge or Game.Gomoku or Game.Headcount or Game.Horse or Game.LiquidSort or Game.MemoryCard or Game.MemoryKey or Game.Minesweeper or Game.Quick100 or Game.Schulte or Game.SlidingPuzzle or Game.Snake or Game.Pong || HasArcadeBoard(current)) && !ended)
             {
                 panel.sizeDelta = new Vector2(370,0);
@@ -137,12 +149,6 @@ namespace PocketArcade
                         Size(option,-1,68);
                         QuickToggle(option,title,436,value,b=>{ change(b); DrawNumberGrid(); });
                     });
-                }
-                if (current == Game.Quick100)
-                {
-                    var hintRow=Element("Hint option",panel);
-                    Size(hintRow,-1,68);
-                    QuickToggle(hintRow,"Hint",334,quickHints,SetQuickHints);
                 }
                 var row = Row(panel,68);
                 row.GetComponent<HorizontalLayoutGroup>().spacing = 24;
@@ -162,7 +168,7 @@ namespace PocketArcade
                 AddGameMenuAction(panel, "Modes", "Modes", "UI/list_48", GrapeTheme, () => ChooseLevel(current));
         }
 
-        private void AddGameMenuAction(RectTransform panel, string name, string label, string icon, Color color, Action action)
+        private Button AddGameMenuAction(RectTransform panel, string name, string label, string icon, Color color, Action action)
         {
             var row = Row(panel, HudButtonHeight);
             var layout = row.GetComponent<HorizontalLayoutGroup>();
@@ -172,10 +178,12 @@ namespace PocketArcade
             button.name = name;
             if (current is Game.DotsAndBoxes or Game.FallDown or Game.FreeCell or Game.Klondike or Game.Spider or Game.FruitMerge or Game.Gomoku or Game.Headcount or Game.Horse or Game.LiquidSort or Game.MemoryCard or Game.MemoryKey or Game.Minesweeper or Game.Quick100 or Game.Schulte or Game.SlidingPuzzle or Game.Snake or Game.Pong || HasArcadeBoard(current)) DotActionStyle(button);
             FitActionButton(button.GetComponentInChildren<Text>());
+            return button;
         }
 
         private RectTransform OpenGameOverlay(string name)
         {
+            cancelAdLoad?.Invoke();
             if (metronome != null) metronome.Stop();
             if (current == Game.BubbleShooter) CancelBubbleAim();
             else if (playInput != null) playInput.Cancel();
@@ -217,9 +225,9 @@ namespace PocketArcade
 
         private void CloseGameOverlay()
         {
+            cancelAdLoad?.Invoke();
             if (metronome != null) metronome.Stop();
-            gameOverlay.gameObject.SetActive(false);
-            Destroy(gameOverlay.gameObject);
+            AnimateDialog(gameOverlay, (RectTransform)gameOverlay.GetChild(0), true);
             gameOverlay = null;
             var input = page.GetComponent<CanvasGroup>();
             input.interactable = input.blocksRaycasts = true;
@@ -241,7 +249,7 @@ namespace PocketArcade
             var rim = surface.gameObject.AddComponent<Outline>();
             rim.effectColor = ActivePalette.Edge;
             rim.effectDistance = new Vector2(2, -2);
-            FadeIn(popup);
+            AnimateDialog(veil, popup);
             return popup;
         }
 

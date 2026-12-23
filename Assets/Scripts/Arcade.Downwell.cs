@@ -8,7 +8,9 @@ namespace PocketArcade
     {
         // Physics uses a 720-wide field, with y increasing down the screen.
         private const float WellWidth = 720, WellSpacing = 80, WellHalf = 18;
-        private const float WellGravity = 900, WellHorizontal = 400;
+        private const float WellGravity = 900, WellKeySpeed = 400;
+        // Leave room for the corners even when the square is spinning.
+        private static readonly float WellSideInset = WellHalf * Mathf.Sqrt(2);
         private sealed class WellLedge
         {
             public RectTransform view;
@@ -28,6 +30,8 @@ namespace PocketArcade
         private int wellSparkIndex;
         private RectTransform wellPlayer;
         private WellLedge wellSupport;
+        private int? wellPointer;
+        private float wellPointerX, wellTargetX;
         private double wellElapsed;
         private float wellX, wellY, wellHeight, wellVelocity, wellAngle, wellSpin;
         private float WellSpeed => WellSpacing / level.speed * (level.endless ? 1 : 1 + (float)wellElapsed * .05f);
@@ -107,6 +111,7 @@ namespace PocketArcade
             SetArt(diver,"Pocket/Down",Color.white);
             wellElapsed = 0;
             ResetWellDrop();
+            BindPlayInput(FullTapArea(), BeginWellDrag, DragWell, EndWellDrag);
             tick = TickWell;
         }
 
@@ -116,7 +121,8 @@ namespace PocketArcade
             gameStatusPanel.gameObject.SetActive(true);
             SetGameStatus(score.ToString(),$"Best {PlayerPrefs.GetInt(LevelScoreKey())}");
             wellHeight = WellWidth * actionField.rect.height / Mathf.Max(1,actionField.rect.width);
-            wellX = WellWidth * .5f;
+            wellPointer = null;
+            wellTargetX = wellX = WellWidth * .5f;
             wellY = wellHeight * .328f;
             wellAngle = 45;
             wellSpin = wellVelocity = 0;
@@ -152,15 +158,46 @@ namespace PocketArcade
             ledge.view.GetComponent<Image>().color = DotRed;
         }
 
+        private static float LimitWellX(float x) => Mathf.Clamp(x, WellSideInset, WellWidth - WellSideInset);
+
+        private float WellTouchX(Vector2 position)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(actionField, position, canvas.worldCamera, out var local);
+            return local.x * WellWidth / Mathf.Max(1, actionField.rect.width);
+        }
+
+        private void BeginWellDrag(Vector2 position)
+        {
+            if (wellPointer is int id)
+            {
+                if (id != playInput.PointerId && playInput.IsHeld(id)) return;
+                // A canceled touch can be followed by a new press with the same ID.
+                wellTargetX = wellX;
+            }
+            wellPointer = playInput.PointerId;
+            wellPointerX = WellTouchX(position);
+        }
+
+        private void DragWell(Vector2 position)
+        {
+            if (wellPointer != playInput.PointerId) return;
+            float x = WellTouchX(position);
+            // Discard overshoot on each sample so reversing at a wall works immediately.
+            wellTargetX = LimitWellX(wellTargetX + (x - wellPointerX));
+            wellPointerX = x;
+        }
+
+        private void EndWellDrag(Vector2 position)
+        {
+            if (wellPointer != playInput.PointerId) return;
+            DragWell(position);
+            wellPointer = null;
+        }
+
         private void TickWell()
         {
             int direction = 0;
-            if (Input.GetMouseButton(0) &&
-                !RectTransformUtility.RectangleContainsScreenPoint(gameToolbar,Input.mousePosition,canvas.worldCamera) &&
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(actionField,Input.mousePosition,canvas.worldCamera,out var p)
-                && actionField.rect.Contains(p))
-                direction = p.x < 0 ? -1 : 1;
-            else if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) direction = -1;
+            if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) direction = -1;
             else if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) direction = 1;
             AdvanceWell(Time.unscaledDeltaTime,direction);
         }
@@ -177,6 +214,15 @@ namespace PocketArcade
                 foreach (var ledge in wellLedges) ledge.y += offset;
                 wellHeight = height;
             }
+            if (wellPointer is int id && !playInput.IsHeld(id))
+            {
+                wellPointer = null;
+                wellTargetX = wellX;
+            }
+            if (!wellPointer.HasValue && direction != 0)
+                wellTargetX = LimitWellX(wellTargetX + direction * WellKeySpeed * dt);
+
+            float startX = wellX;
             int previous = score;
             // Short steps keep fast platforms from tunnelling through the square.
             int steps = Mathf.Max(1,Mathf.CeilToInt(dt*120));
@@ -187,12 +233,13 @@ namespace PocketArcade
                 wellElapsed += step;
                 float speed = WellSpeed;
                 float scroll = speed*step;
-                wellX += direction*WellHorizontal*step;
+                // The finger already supplied a distance. Apply it once across the physics steps.
+                wellX = Mathf.Lerp(startX, wellTargetX, (i + 1f) / steps);
                 if (wellSupport != null && !OnWellLedge(wellSupport))
                 {
                     wellSupport = null;
                     wellVelocity = -speed;
-                    wellSpin = -direction*190;
+                    wellSpin = wellTargetX < startX ? 190 : -190;
                 }
                 if (wellSupport != null) wellY -= scroll;
                 else
@@ -211,7 +258,7 @@ namespace PocketArcade
                     }
                 }
                 foreach (var ledge in wellLedges) ledge.y -= scroll;
-                if (wellX < -WellHalf || wellX > WellWidth+WellHalf || wellY < -WellHalf || wellY > wellHeight+WellHalf)
+                if (wellY < -WellHalf || wellY > wellHeight+WellHalf)
                 {
                     DrawWell();
                     Finish($"Score {score}",revive:ResetWellDrop);

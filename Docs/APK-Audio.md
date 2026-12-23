@@ -29,11 +29,11 @@ Mỗi hiệu ứng dùng một trong 12 nguồn phát riêng. Khi cả 12 nguồ
 | Beat Blocks | Đếm ngược trong đoạn dạo, hiệu chỉnh bằng metronome bốn nhịp. Hạng D trở lên phát won |
 | Spring Jump | Nhảy và đáp trụ phát pop |
 | Bubble Shooter | Nảy tường 1,3, gắn bóng 0,75, nổ cụm 0,8 cộng 0,08 mỗi bóng và tối đa 1,6. Bóng rơi và thêm hàng dùng slide_down ở 1,2 và 0,7 |
-| Pin Circle | Pop khi cắm kim thành công. Kết thúc sau khi đạt mốc nhận vàng phát won |
+| Pin Circle | Pop khi cắm kim thành công. Va chạm phát lost kể cả khi đã nhận vàng |
 | Desert Dash | Nhảy phát slide_up |
 | Dots and Boxes | Kẻ cạnh phát pop, khép ô phát fill |
 | Downwell | Va chạm ghi điểm phát pop |
-| FreeCell, Klondike Solitaire, Spider Solitaire | Chọn bài phát click, chuyển bài phát card. Spider thêm won rồi card khi thu bộ |
+| FreeCell, Klondike Solitaire, Spider Solitaire | Chọn bài phát click, chuyển bài phát card. Spider phát won khi thu bảy bộ đầu, bộ cuối chờ popup thắng |
 | Orchard Drop | Thả và ghép phát pop theo bậc quả |
 | Five in a Row | Đặt quân phát pop |
 | Headcount | Người vào hoặc ra phát pop |
@@ -57,10 +57,10 @@ Mỗi hiệu ứng dùng một trong 12 nguồn phát riêng. Khi cả 12 nguồ
 | Tower Stack | Đặt thường phát pop, hoàn hảo phát fill, hoàn tác phát crunch |
 | Marble Trail | Xuất hiện và bắn phát slide_up, liên hoàn tăng cao độ pop thêm 0,05 mỗi lượt |
 
-Kết quả thắng và thua đi qua `Finish` một lần. Các game có hiệu ứng kết thúc riêng vẫn hoàn thành hiệu ứng trước khi hiện bảng kết quả.
+Kết quả đi qua `Finish` một lần. Khi thắng, trò chơi phát `won` và ba đợt pháo hoa kèm âm thanh tổng hợp mới `Shared/firework.wav`. Khi thua, trò chơi phát `lost`. Tic-Tac-Toe, Five in a Row và Dots and Boxes dùng `tied` khi hòa. Các game có hiệu ứng kết thúc riêng vẫn hoàn thành hiệu ứng trước khi hiện bảng kết quả.
 
 ## Chạy kiểm tra
 
-Dùng bản sao dự án có bộ nhớ người chơi riêng, vì các bài thử tạo ván và ghi điểm. Chép `Tools/RuleAudit/RuleChecks.cs` vào `Assets/Scripts` và `Tools/RuleAudit/RuleProbe.cs` vào `Assets/Editor` trên bản sao. Chạy Unity với `-batchmode -checkAudio -projectPath "<bản sao>" -executeMethod RuleProbe.Open` và bật âm thanh. Đọc `Rules.result` trong bản sao để xem 35 kết quả game và kết quả Audio.
+Dùng bản sao dự án có bộ nhớ người chơi riêng, vì các bài thử tạo ván và ghi điểm. Chép `Tools/RuleAudit/RuleChecks.cs` vào `Assets/Scripts` và `Tools/RuleAudit/RuleProbe.cs` vào `Assets/Editor` trên bản sao. Chạy Unity với `-batchmode -checkHints -checkAudio -projectPath "<bản sao>" -executeMethod RuleProbe.Open` và bật âm thanh. Đọc `Rules.result` trong bản sao để xem 35 kết quả game, kiểm tra vé Hint và âm thanh.
 
 Các phép thử kiểm tra tệp, kênh phát, cao độ, nút tắt tiếng và một số sự kiện trong Play Mode. Độ trễ của loa và mức âm thực tế trên điện thoại cần được nghe thử trên thiết bị.

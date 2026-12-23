@@ -24,7 +24,8 @@ namespace PocketArcade
         [Serializable]
         private sealed class OrchardRound
         {
-            public int points,held,next;
+            public int points,held,next,paid;
+            public bool revived;
             public float aim;
             public int[] tiers;
             public Vector2[] centers;
@@ -65,6 +66,7 @@ namespace PocketArcade
             var data=new OrchardRound
             {
                 points=score, held=fruitNext, next=fruitQueued, aim=fruitCursor,
+                revived=usedRevive, paid=goldPaidThisRun,
                 tiers=new int[fruits.Count], centers=new Vector2[fruits.Count], angles=new float[fruits.Count]
             };
             for(int i=0;i<fruits.Count;i++)
@@ -90,6 +92,8 @@ namespace PocketArcade
             fruitClock=orchardBlink=0;
             orchardFreeze=saved==null ? 0 : .4f;
             score=saved?.points ?? 0;
+            usedRevive=saved?.revived ?? false;
+            goldPaidThisRun=Math.Max(0,saved?.paid ?? 0);
             orchardBest=Mathf.Max(PlayerPrefs.GetInt(LevelScoreKey()),score);
             BuildOrchard(false);
             if (saved!=null)

@@ -89,7 +89,8 @@ namespace PocketArcade
         // Each resumable game owns its payload. Save the actual configured preset, including its record key.
         [Serializable] private sealed class BoardRound
         {
-            public int index,score,seed;
+            public int index,score,seed,paid;
+            public bool revived;
             public LevelPreset preset;
             public string payload;
         }
@@ -101,7 +102,8 @@ namespace PocketArcade
         private void SaveBoardRound()
         {
             if(!inGame || ended || level==null || captureBoard==null) return;
-            var data=new BoardRound { index=levelIndex, seed=runSeed, score=score, preset=level, payload=captureBoard() };
+            var data=new BoardRound { index=levelIndex, seed=runSeed, score=score, preset=level,
+                revived=usedRevive, paid=goldPaidThisRun, payload=captureBoard() };
             PlayerPrefs.SetString(BoardKey(current),JsonUtility.ToJson(data));
             PlayerPrefs.Save();
         }

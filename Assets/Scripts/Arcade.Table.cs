@@ -77,7 +77,7 @@ namespace PocketArcade
             DrawDots();
             score = dotScores[TableLocal ? 1 : TableHuman];
             Finish(dotScores[1] == dotScores[2] ? "Draw" : dotScores[1] > dotScores[2] ? "Red wins" : "Yellow wins",
-                dotScores[TableHuman] > dotScores[3 - TableHuman]);
+                TableLocal ? dotScores[1] != dotScores[2] : dotScores[TableHuman] > dotScores[3 - TableHuman]);
         }
     }
 }

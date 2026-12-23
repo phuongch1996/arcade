@@ -1,0 +1,364 @@
+{
+  "messages": [
+    {
+      "title": "🎮 Pick a pocket-sized game",
+      "body": "Open PlayPouch and see which game catches your eye."
+    },
+    {
+      "title": "🔢 Make a bigger number",
+      "body": "Can you build a 2048 tile without filling the board?"
+    },
+    {
+      "title": "🎈 One arrow, many balloons",
+      "body": "Wait for the line to straighten, then take your shot."
+    },
+    {
+      "title": "🧩 Find the way out",
+      "body": "Start with an arrow that has a clear path to the edge."
+    },
+    {
+      "title": "🎵 Catch the beat",
+      "body": "Pick a track in Beat Blocks and see how long your combo lasts."
+    },
+    {
+      "title": "🫧 Try a bank shot",
+      "body": "Bounce a bubble off the wall to reach a tricky cluster."
+    },
+    {
+      "title": "🌵 Mind the cactus",
+      "body": "How far can you run in Desert Dash today?"
+    },
+    {
+      "title": "🍒 Double the fruit",
+      "body": "Drop two matching fruits together and watch them grow."
+    },
+    {
+      "title": "🃏 A fresh deal",
+      "body": "Try moving the aces home in Klondike Solitaire."
+    },
+    {
+      "title": "🐍 Leave room to turn",
+      "body": "Grab a pink orb and plan your next corner in Snake."
+    },
+    {
+      "title": "🎹 Play it back",
+      "body": "How many notes can you remember in Memory Keys?"
+    },
+    {
+      "title": "🧪 One color per tube",
+      "body": "Keep a spare tube open for a tricky pour in Liquid Sort."
+    },
+    {
+      "title": "🏗️ Line up the next floor",
+      "body": "Stack a few perfect layers and start a combo."
+    },
+    {
+      "title": "🔍 Spot the next number",
+      "body": "Find the numbers in order on the Schulte Table."
+    },
+    {
+      "title": "🎯 Aim for the gap",
+      "body": "Can you slip another pin into the spinning circle?"
+    },
+    {
+      "title": "♟️ Think two moves ahead",
+      "body": "Build a line of five while keeping an eye on your rival."
+    },
+    {
+      "title": "🛝 Slide into place",
+      "body": "Can you put the numbers in order with fewer moves?"
+    },
+    {
+      "title": "🌈 Start a chain reaction",
+      "body": "Match three marbles and see what happens behind them."
+    },
+    {
+      "title": "🏓 First to five",
+      "body": "Pick a side and start a rally in Paddle Duel."
+    },
+    {
+      "title": "💡 A little logic break",
+      "body": "Find a square that can only hold one number in Sudoku."
+    },
+    {
+      "title": "🪜 Left or right?",
+      "body": "Read the next few steps before you tap in Stair Dash."
+    },
+    {
+      "title": "📦 Make some shelf space",
+      "body": "Clear a row of three matching items in Shelf Sort."
+    },
+    {
+      "title": "🔴 Chase the red pad",
+      "body": "Follow the little dot to stay a step ahead in Hoofbeat."
+    },
+    {
+      "title": "🧠 Where was that card?",
+      "body": "Flip a pair and see how much of the board you remember."
+    },
+    {
+      "title": "🕷️ Build a full suit",
+      "body": "Can you run from king to ace in Spider Solitaire?"
+    },
+    {
+      "title": "🏠 Who's still inside?",
+      "body": "Count the people in Headcount and ignore the aliens."
+    },
+    {
+      "title": "🟦 Aim for a platform",
+      "body": "Find the next platform before the screen scrolls past in Downwell."
+    },
+    {
+      "title": "🧱 Make a clean sweep",
+      "body": "How many lines can you clear with one falling block?"
+    },
+    {
+      "title": "🚩 Trust the numbers",
+      "body": "Use the clues to mark a mine before opening the next tile."
+    },
+    {
+      "title": "⭐ Keep your favorites close",
+      "body": "Tap a star on Home to move that game to the top."
+    },
+    {
+      "title": "🌀 Stop on yellow",
+      "body": "Time your tap for five points in Spin Stop."
+    },
+    {
+      "title": "🍎 A new orchard strategy",
+      "body": "Try keeping the biggest fruits together on one side."
+    },
+    {
+      "title": "✈️ No Wi-Fi needed",
+      "body": "Take a round of PlayPouch with you wherever you go."
+    },
+    {
+      "title": "🎲 Try a different game",
+      "body": "Pick a game from a category you rarely visit."
+    },
+    {
+      "title": "🟡 Close the square",
+      "body": "Draw the fourth side to earn another turn in Dots and Boxes."
+    },
+    {
+      "title": "🧭 Clear a path",
+      "body": "Which arrow would free the most space in Arrow Escape?"
+    },
+    {
+      "title": "🧊 Save a free cell",
+      "body": "Keep one slot empty to give yourself more ways to move cards."
+    },
+    {
+      "title": "⚡ Beat the clock",
+      "body": "Make a combo and match a clock in Element Clash."
+    },
+    {
+      "title": "🏃 Jump or duck?",
+      "body": "Watch the birds in Desert Dash before you make your move."
+    },
+    {
+      "title": "🟣 Go for a big drop",
+      "body": "Pop the bubbles holding up a whole group in Bubble Shooter."
+    },
+    {
+      "title": "🎼 Find your rhythm",
+      "body": "Try your favorite Beat Blocks song at a different difficulty."
+    },
+    {
+      "title": "❎ Take the center",
+      "body": "Can you set up two ways to win in Tic-Tac-Toe?"
+    },
+    {
+      "title": "🏆 Set a new personal best",
+      "body": "Choose a favorite and try to beat your last score."
+    },
+    {
+      "title": "🪂 Take a longer leap",
+      "body": "Hold a little longer to reach a farther pillar in Spring Jump."
+    },
+    {
+      "title": "🎨 Sort the rainbow",
+      "body": "Which color can you finish first in Liquid Sort?"
+    },
+    {
+      "title": "💯 Count all the way up",
+      "body": "Start at 1 and pop the bubbles in order in Quick 100."
+    },
+    {
+      "title": "🪄 A little memory trick",
+      "body": "Give each picture a nickname as you flip it in Memory Pairs."
+    },
+    {
+      "title": "🏙️ How high can you go?",
+      "body": "Keep your tower wide by lining up each new floor."
+    },
+    {
+      "title": "🎱 Swap before you shoot",
+      "body": "Tap the launcher to change your marble in Marble Trail."
+    },
+    {
+      "title": "👽 An alien at the door",
+      "body": "Only humans count. Can you keep track of everyone in Headcount?"
+    },
+    {
+      "title": "🔷 Keep a corner free",
+      "body": "Try building your biggest 2048 tile along one edge."
+    },
+    {
+      "title": "🧮 One empty square",
+      "body": "Look for a nearly full row to get started in Sudoku."
+    },
+    {
+      "title": "🎯 One shot challenge",
+      "body": "How close to 200 can you get in Balloon Volley?"
+    },
+    {
+      "title": "🥁 Follow the pattern",
+      "body": "Listen for the newest note at the end of each Memory Keys round."
+    },
+    {
+      "title": "🃏 Turn over a hidden card",
+      "body": "Open up the tableau in Klondike Solitaire."
+    },
+    {
+      "title": "🐍 Plan your escape route",
+      "body": "Can you collect the next orb without boxing yourself in?"
+    },
+    {
+      "title": "📍 Thread the needle",
+      "body": "Watch the spaces between pins before you tap."
+    },
+    {
+      "title": "🧩 A picture in pieces",
+      "body": "Slide an entire row toward the gap in Number Slide."
+    },
+    {
+      "title": "🎮 Share a quick match",
+      "body": "Try a two-player game on the same screen."
+    },
+    {
+      "title": "🌟 Three games to try",
+      "body": "Open PlayPouch and pick one of the games on the loading cards."
+    },
+    {
+      "title": "🫧 Colors around the corner",
+      "body": "Look for a clear angle between the bubbles."
+    },
+    {
+      "title": "🏓 Keep the rally alive",
+      "body": "Slide your paddle into position before the ball arrives."
+    },
+    {
+      "title": "🔎 Read the clues",
+      "body": "A 1 touches exactly one mine. What can you uncover next?"
+    },
+    {
+      "title": "⏱️ A quick focus test",
+      "body": "Find the next number without losing your place on the Schulte Table."
+    },
+    {
+      "title": "🎵 Make every note count",
+      "body": "Try a clean opening streak in Beat Blocks."
+    },
+    {
+      "title": "🪜 Climb a little higher",
+      "body": "Queue two quick taps when the stairs go the same way."
+    },
+    {
+      "title": "♠️ Clear a column",
+      "body": "An empty column can open up a tight FreeCell deal."
+    },
+    {
+      "title": "🌱 Grow something bigger",
+      "body": "See how many fruit sizes you can make in Orchard Drop."
+    },
+    {
+      "title": "🧱 Leave a narrow gap",
+      "body": "Save a space for a long piece in Falling Blocks."
+    },
+    {
+      "title": "🎯 The circle is filling up",
+      "body": "How many pins can you place before two collide?"
+    },
+    {
+      "title": "💥 Put a combo together",
+      "body": "Line up several matches in Element Clash for extra damage."
+    },
+    {
+      "title": "🧠 Two cards at a time",
+      "body": "Can you finish Memory Pairs with fewer guesses?"
+    },
+    {
+      "title": "🎈 Patience pays off",
+      "body": "Watch the balloons sway before firing your only arrow."
+    },
+    {
+      "title": "🛤️ Find the next landing",
+      "body": "Slide sideways in Downwell and stop just above a platform."
+    },
+    {
+      "title": "📦 One move, more room",
+      "body": "Look for a matching pair already on a shelf."
+    },
+    {
+      "title": "🟢 Pick your next pour",
+      "body": "Can you finish Liquid Sort using fewer pours?"
+    },
+    {
+      "title": "🎲 A friendly challenge",
+      "body": "Take turns drawing lines and see who claims the most boxes."
+    },
+    {
+      "title": "🌵 Another desert run",
+      "body": "See how many obstacles you can pass in a row."
+    },
+    {
+      "title": "🎹 A tune from memory",
+      "body": "Watch the keys dip, then tap the same sequence."
+    },
+    {
+      "title": "🟠 Watch the bend",
+      "body": "Clear a marble match before the trail reaches the tunnel."
+    },
+    {
+      "title": "🕸️ One suit at a time",
+      "body": "Build a descending run of the same suit in Spider Solitaire."
+    },
+    {
+      "title": "🟦 Choose your landing",
+      "body": "Release at the right moment to land on a new pillar in Spring Jump."
+    },
+    {
+      "title": "🔢 Speed meets accuracy",
+      "body": "See how far you can get in Quick 100 without a wrong tap."
+    },
+    {
+      "title": "✨ A fresh look",
+      "body": "Explore the four color themes in the PlayPouch shop."
+    },
+    {
+      "title": "⭕ Block a winning line",
+      "body": "Can you turn defense into a win in Tic-Tac-Toe?"
+    },
+    {
+      "title": "🏡 Keep an eye on the chimney",
+      "body": "Watch every entrance and exit in Headcount."
+    },
+    {
+      "title": "🧩 A different kind of break",
+      "body": "Switch from an arcade run to a quiet round of Sudoku."
+    },
+    {
+      "title": "🔵 Find a diagonal",
+      "body": "Look beyond the rows and columns in Five in a Row."
+    },
+    {
+      "title": "🏗️ Perfect placement",
+      "body": "Watch both directions as the next Tower Stack floor slides in."
+    },
+    {
+      "title": "🎉 Back to your favorites",
+      "body": "Which PlayPouch game deserves another round?"
+    }
+  ]
+}

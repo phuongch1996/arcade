@@ -24,7 +24,8 @@ namespace PocketArcade
         private sealed class BubbleRound
         {
             public int[] cells;
-            public int score, misses, current, next, parity;
+            public int score, misses, current, next, parity, paid;
+            public bool revived;
             public float rowTime, slideTime;
             public BubbleShot[] shots;
         }
@@ -80,6 +81,7 @@ namespace PocketArcade
         {
             if (!inGame || current != Game.BubbleShooter || level == null || ended) return;
             var data = new BubbleRound { cells = board, score = score, misses = bubbleMisses,
+                revived = usedRevive, paid = goldPaidThisRun,
                 rowTime = bubbleRowTime, slideTime = bubbleSlideTime, shots = bubbleShots.ToArray(),
                 current = bubbleColor, next = bubbleNext, parity = bubbleParity };
             PlayerPrefs.SetString(BubbleKey(levelIndex), JsonUtility.ToJson(data));
@@ -207,6 +209,8 @@ namespace PocketArcade
             bubbleShots.Clear();
             bubbleReloadTime = BubbleReloadDuration;
             score = saved?.score ?? 0;
+            usedRevive = saved?.revived ?? false;
+            goldPaidThisRun = Math.Max(0, saved?.paid ?? 0);
             bubbleMisses = saved?.misses ?? 0;
             bubbleColor = saved?.current ?? ChooseBubbleColor();
             bubbleNext = saved?.next ?? ChooseBubbleColor();

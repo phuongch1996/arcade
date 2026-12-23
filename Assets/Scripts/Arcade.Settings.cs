@@ -1,7 +1,4 @@
 using System;
-#if UNITY_IOS && !UNITY_EDITOR
-using System.Runtime.InteropServices;
-#endif
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -54,13 +51,15 @@ namespace PocketArcade
             restoreFeedback = Label(panel, "", 20, 46, Muted);
             RefreshRestoreControls();
 #endif
+            if (privacy?.HasOptions == true)
+                Button(Row(panel, 66), "Privacy options", OpenAdPrivacy, SkyTheme, 25);
+            AnimateDialog(settings, panel);
             EventSystem.current?.SetSelectedGameObject(close.gameObject);
         }
 
         private void CloseSettings()
         {
-            settings.gameObject.SetActive(false);
-            Destroy(settings.gameObject);
+            AnimateDialog(settings, (RectTransform)settings.GetChild(0), true);
             settings = null;
             var pageInput = page.GetComponent<CanvasGroup>();
             pageInput.interactable = pageInput.blocksRaycasts = true;
@@ -113,55 +112,11 @@ namespace PocketArcade
 #if UNITY_IOS
         private Button restoreButton;
         private Text restoreFeedback;
-        private bool restoreInProgress;
-        private string restoreMessage = "";
-
         private void RefreshRestoreControls()
         {
-            if (settings == null) return;
-            restoreButton.interactable = !restoreInProgress;
-            restoreFeedback.text = restoreMessage;
-        }
-
-        private void RestorePurchases()
-        {
-            if (restoreInProgress) return;
-#if UNITY_EDITOR
-            restoreMessage = "Available in the iOS app.";
-#else
-            restoreInProgress = true;
-            restoreMessage = "Checking the App Store…";
-            restoreResult = RestoreResult.Pending;
-            PocketArcadeRestorePurchases(OnRestorePurchases);
-#endif
-            RefreshRestoreControls();
-        }
-#endif
-
-#if UNITY_IOS && !UNITY_EDITOR
-        private enum RestoreResult { Pending = -2, Failed = -1, NoPurchases = 0, Synced = 1, Cancelled = 2 }
-        private static volatile RestoreResult restoreResult;
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void RestoreCallback(int result);
-
-        [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void PocketArcadeRestorePurchases(RestoreCallback callback);
-
-        [AOT.MonoPInvokeCallback(typeof(RestoreCallback))]
-        private static void OnRestorePurchases(int result) => restoreResult = (RestoreResult)result;
-
-        private void PollRestorePurchases()
-        {
-            if (!restoreInProgress || restoreResult == RestoreResult.Pending) return;
-            restoreInProgress = false;
-            restoreMessage = restoreResult switch
-            {
-                RestoreResult.NoPurchases => "No purchases to restore.",
-                RestoreResult.Synced => "App Store purchases synced.",
-                RestoreResult.Cancelled => "Restore cancelled.",
-                _ => "Could not check purchases. Try again."
-            };
-            RefreshRestoreControls();
+            if (settings == null || restoreButton == null) return;
+            restoreButton.interactable = Online && store?.Ready == true;
+            restoreFeedback.text = StoreStatus;
         }
 #endif
     }

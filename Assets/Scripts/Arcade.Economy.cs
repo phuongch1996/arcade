@@ -13,8 +13,9 @@ namespace PocketArcade
         private Text homeGold, homeTicket;
         private readonly List<Action> refreshShopOptions = new();
         private float refreshShopAt;
+        private GameObject homeShopDot;
         private string GoldBalance => $"{wallet.Count(Currency.Gold)}/{wallet.Capacity(Currency.Gold)}";
-        private string TicketBalance => $"{(wallet.UnlimitedTickets ? "∞" : wallet.Count(Currency.Ticket).ToString())}/{wallet.Capacity(Currency.Ticket)}";
+        private string TicketBalance => $"{(wallet.UnlimitedTickets ? "∞ · " : "")}{wallet.Count(Currency.Ticket)}/{wallet.Capacity(Currency.Ticket)}";
 
         private void AddHomeWallet(Transform parent)
         {
@@ -28,13 +29,33 @@ namespace PocketArcade
             homeTicket = ticket.GetComponentInChildren<Text>();
         }
 
+        private GameObject AddRewardDot(Button button, float size)
+        {
+            var rim = Art(button.transform, "UI/circle_96");
+            rim.name = "Reward available";
+            var rect = rim.rectTransform;
+            rect.anchorMin = rect.anchorMax = Vector2.one;
+            rect.anchoredPosition = new Vector2(-8, -8);
+            rect.sizeDelta = Vector2.one * size;
+            var dot = Art(rect, "UI/circle_96");
+            dot.color = new Color32(255, 34, 57, 255);
+            dot.rectTransform.sizeDelta = Vector2.one * (size - 5);
+            return rim.gameObject;
+        }
+
+        private void RefreshShopDot()
+        {
+            if (homeShopDot != null)
+                homeShopDot.SetActive(wallet.HasReward(Currency.Gold, AllowsReward) || wallet.HasReward(Currency.Ticket, AllowsReward));
+        }
+
         private const string ShopArt = "Pocket/Shop/";
-        private const int ThemePrice = 200;
         private Color ShopNavy => ActivePalette.Panel;
         private static readonly Color ShopText = new Color32(198, 218, 245, 255);
         private Text shopGold, shopTickets;
         private ScrollRect shopScroll;
         private int shopTab;
+        private bool chestLoading, chestRetry;
         private bool WideShop => inGame && UsesLandscape(current);
 
         private Image ShopPicture(Transform parent, string key, float side)
@@ -86,6 +107,7 @@ namespace PocketArcade
         private void OpenShop(int tab)
         {
             if (shop != null) return;
+            cancelAdLoad?.Invoke();
             if (playInput != null) playInput.Cancel();
             PauseRhythm();
             // Cover the entire display, even when the game page is narrower than the canvas.
@@ -146,12 +168,14 @@ namespace PocketArcade
 
             FitPageSafeArea();
             ShowShopTab(tab);
+            AnimateDialog(shop, shopPanel);
         }
 
         private void CloseShop()
         {
-            shop.gameObject.SetActive(false);
-            Destroy(shop.gameObject);
+            if (chestLoading) cancelAdLoad?.Invoke();
+            chestRetry = false;
+            AnimateDialog(shop, shopPanel, true);
             shop = shopPanel = shopOptions = shopTabs = null;
             shopScroll = null;
             shopGold = shopTickets = null;
@@ -162,7 +186,8 @@ namespace PocketArcade
 
         private void RefreshWalletLabels()
         {
-            if ((current is Game.Dino or Game.FallDown or Game.FruitMerge) && ended && gameResult != null) RefreshResultBalances();
+            RefreshShopDot();
+            if (ended && gameResult != null) RefreshResultBalances();
             if (homeGold != null) homeGold.text = GoldBalance;
             if (homeTicket != null) homeTicket.text = TicketBalance;
             if (shopGold != null) shopGold.text = GoldBalance;
@@ -216,10 +241,17 @@ namespace PocketArcade
                 label.rectTransform.offsetMin = new Vector2(60, active ? 5 : 0);
                 label.rectTransform.offsetMax = new Vector2(-7, 0);
                 FitShopText(label);
+                if (i < 2)
+                {
+                    var currency = i == 0 ? Currency.Gold : Currency.Ticket;
+                    var dot = AddRewardDot(button, 19);
+                    refreshShopOptions.Add(() => dot.SetActive(wallet.HasReward(currency, AllowsReward)));
+                }
             }
             if (tab == 2) ShopThemes();
             else ShopCurrency(tab == 0 ? Currency.Gold : Currency.Ticket);
 
+            FadeIn(shopOptions);
             shopScroll.StopMovement();
             shopOptions.anchoredPosition = Vector2.zero;
             refreshShopAt = 0;
@@ -231,6 +263,10 @@ namespace PocketArcade
             bool gold = currency == Currency.Gold;
             string key = currency.ToString();
             string unit = gold ? "Gold" : "Ticket";
+            if (gold)
+                ShopOffer("BonusGold", "Special offers", "Gold packs", AmberTheme,
+                    () => PurchaseAction("View", "Store", Online && rewardAd == null),
+                    () => { OpenOffers(); return true; });
             ShopOffer("Gift" + key, "Daily gift", $"+{ArcadeWallet.FreeReward(currency)} {unit}",
                 LimeTheme, () => wallet.FreeAvailable(currency) ? ("Claim", ShopArt + "Claim", true) : DailyUnavailable(wallet.Full(currency)),
                 () => wallet.ClaimFree(currency));
@@ -239,9 +275,8 @@ namespace PocketArcade
                 () => wallet.ClaimBonus(currency));
             if (!gold)
             {
-                var hint = ShopRow(shopOptions, 76, 14);
-                StyleFrame(hint.gameObject.AddComponent<Image>(), new Color32(65, 46, 106, 255));
-                ShopPicture(hint, "Unlimited", 64);
+                var hint = ShopItem("Ticket progress", new Color32(65, 46, 106, 255));
+                ShopPicture(hint, "Unlimited", WideShop ? 80 : 106);
                 var text = Label(hint, "", 23, 62, Ink, TextAnchor.MiddleLeft);
                 ShopFill(text.rectTransform, 62);
                 FitShopText(text);
@@ -250,18 +285,46 @@ namespace PocketArcade
                 Size(count.rectTransform, 64, 50);
                 refreshShopOptions.Add(() =>
                 {
-                    text.text = wallet.UnlimitedTickets ? "Unlimited tickets active today" :
+                    text.text = wallet.UnlimitedTickets ? "Unlimited today • Hints and card Undo still cost 1 ticket" :
                         "Claim 3 bonuses to unlock unlimited tickets for the day";
                     count.text = $"{3 - wallet.BonusRemaining(currency)}/3";
                 });
             }
             ShopOffer("Chest", "Daily chest", "+100 Gold  +5 Tickets",
-                AmberTheme, () => wallet.ChestAvailable ? ("Open", ShopArt + "Open", true) :
-                    DailyUnavailable(wallet.Full(Currency.Gold) && wallet.Full(Currency.Ticket)), wallet.ClaimChest);
-            ShopOffer("To" + key, "Exchange", gold ? "1 Ticket → 25 Gold" : "50 Gold → 1 Ticket",
+                AmberTheme, ChestAction, WatchChestAd);
+            ShopOffer("To" + key, "Exchange", gold
+                ? $"1 Ticket → {ArcadeWallet.TicketTradeIn} Gold"
+                : $"{ArcadeWallet.TicketPrice} Gold → 1 Ticket",
                 SkyTheme, () => PurchaseAction("Exchange", "Trade", wallet.CanExchange(currency)), () => wallet.Exchange(currency));
             ShopOffer("Expand" + key, "Expand wallet", gold ? "+100 slots • 100 Gold" : "+1 slot • 100 Gold",
                 GrapeTheme, () => PurchaseAction("Expand", "Plus", wallet.CanExpand(currency)), () => wallet.Expand(currency));
+        }
+
+        private (string, string, bool) ChestAction()
+        {
+            if (!wallet.ChestAvailable)
+                return DailyUnavailable(wallet.Full(Currency.Gold) && wallet.Full(Currency.Ticket));
+            if (!AllowsReward) return ("No ads", ShopArt + "Lock", false);
+            if (chestLoading) return ("Loading...", "Pocket/UI/stopwatch_48", false);
+            return (chestRetry ? "Retry ad" : "Watch ad", "Pocket/UI/right_48", rewardAd == null);
+        }
+
+        private bool WatchChestAd()
+        {
+            if (shop == null || chestLoading || rewardAd != null || !AllowsReward || !wallet.ChestAvailable)
+                return false;
+
+            // Both wallet tabs share one request. Only the SDK's earned event can open the chest.
+            chestLoading = true;
+            WatchRewardAd(() => wallet.ClaimChest(), outcome =>
+            {
+                chestLoading = false;
+                chestRetry = outcome == AdOutcome.Unavailable;
+                refreshShopAt = 0;
+                UpdateWalletShop();
+                RefreshWalletLabels();
+            });
+            return true;
         }
 
         private static (string, string, bool) PurchaseAction(string label, string glyph, bool available) =>
@@ -284,13 +347,22 @@ namespace PocketArcade
 
         private delegate (string label, string icon, bool enabled) ShopActionState();
 
+        private RectTransform ShopItem(string title, Color color)
+        {
+            float height = WideShop ? 104 : 126;
+            var row = ShopRow(shopOptions, height, 14);
+            row.name = title;
+            var size = row.GetComponent<LayoutElement>();
+            size.minHeight = height;
+            size.minWidth = size.preferredWidth = 0;
+            StyleFrame(row.gameObject.AddComponent<Image>(), color);
+            return row;
+        }
+
         private void ShopOffer(string icon, string title, string description, Color color,
             ShopActionState state, Func<bool> apply)
         {
-            float height = WideShop ? (shopTab == 0 ? 104 : 88) : (shopTab == 0 ? 144 : 126);
-            var row = ShopRow(shopOptions, height, 14);
-            row.name = title;
-            StyleFrame(row.gameObject.AddComponent<Image>(), Color.Lerp(PageColor, ShopNavy, .72f));
+            var row = ShopItem(title, Color.Lerp(PageColor, ShopNavy, .72f));
             ShopPicture(row, icon, WideShop ? 80 : 106);
             var caption = Stack(row, null, 3);
             ShopFill(caption, 86);
@@ -304,42 +376,50 @@ namespace PocketArcade
 
         private void ShopThemes()
         {
-            float height = WideShop ? 273 : 377;
-            RectTransform row = null;
+            bool needsSpace = wallet.Capacity(Currency.Gold) < ArcadeWallet.ThemePrice;
+            if (needsSpace)
+            {
+                var hint = ShopItem("Gold storage", ShopNavy);
+                ShopPicture(hint, "ExpandGold", WideShop ? 80 : 106);
+                var message = Label(hint, "Expand gold storage to buy themes", 23, 72, ShopText, TextAnchor.MiddleLeft);
+                ShopFill(message.rectTransform, 72);
+                FitShopText(message);
+                var expand = Button(hint, "Gold", () => ShowShopTab(0), AmberTheme, 23, icon: ShopArt + "Gold");
+                Size((RectTransform)expand.transform, 182, WideShop ? 68 : 78);
+            }
             for (int i = 0; i < WalletThemes.Length; i++)
             {
-                if (i % 2 == 0) row = ShopRow(shopOptions, height);
                 int theme = i;
                 var preview = WalletThemes[theme];
                 string name = preview.Name;
-                var card = Stack(row, new RectOffset(10, 10, 8, 10), WideShop ? 2 : 5);
-                ShopFill(card, height);
-                card.name = name;
-                var layout = card.GetComponent<VerticalLayoutGroup>();
-                layout.childAlignment = TextAnchor.MiddleCenter;
-                layout.childForceExpandWidth = false;
-                var surface = card.gameObject.AddComponent<Image>();
-                StyleFrame(surface, preview.Base);
-                var border = surface.gameObject.AddComponent<Outline>();
+                var card = ShopItem(name, preview.Base);
+                var border = card.gameObject.AddComponent<Outline>();
                 border.effectDistance = new Vector2(2, -2);
-                // The thumbnail uses the same horizon artwork as the full-screen Home.
                 var landscape = Art(card, preview.Scene);
                 landscape.preserveAspect = true;
-                var thumbnail = landscape.rectTransform;
-                Size(thumbnail, 283, WideShop ? 102 : 107);
-                var heading = ShopRow(card, WideShop ? 40 : 54);
-                ShopPicture(heading, name, WideShop ? 38 : 52);
-                var title = Label(heading, name, 30, 40, Ink);
+                Size(landscape.rectTransform, 164, 80);
+                var caption = Stack(card, null, 3);
+                ShopFill(caption, 86);
+                var heading = ShopRow(caption, 42);
+                heading.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+                ShopPicture(heading, name, 40);
+                var title = Label(heading, name, 29, 40, Ink, TextAnchor.MiddleLeft);
+                ShopFill(title.rectTransform, 40);
                 title.fontStyle = FontStyle.Bold;
-                var info = ShopRow(card, 34);
-                info.GetComponent<HorizontalLayoutGroup>().spacing = 4;
+                FitShopText(title);
+                var info = ShopRow(caption, 34);
+                var layout = info.GetComponent<HorizontalLayoutGroup>();
+                layout.childAlignment = TextAnchor.MiddleLeft;
+                layout.spacing = 4;
                 var currency = ShopPicture(info, "Gold", 32);
-                var price = Label(info, "", 23, 34, Gold);
+                var price = Label(info, "", 23, 34, Gold, TextAnchor.MiddleLeft);
+                ShopFill(price.rectTransform, 34);
+                FitShopText(price);
                 refreshShopOptions.Add(() =>
                 {
                     bool owned = wallet.OwnsTheme(theme);
                     currency.gameObject.SetActive(!owned);
-                    price.text = theme == 0 ? "Default" : owned ? "Owned" : ThemePrice + " Gold";
+                    price.text = theme == 0 ? "Default" : owned ? "Owned" : ArcadeWallet.ThemePrice + " Gold";
                     price.color = owned ? ShopText : Gold;
                     border.effectColor = wallet.ActiveTheme == theme ? preview.Edge : ShopNavy;
                 });
@@ -348,11 +428,11 @@ namespace PocketArcade
                     {
                         if (wallet.ActiveTheme == theme) return ("Equipped", "Pocket/UI/tick_48", false);
                         if (wallet.OwnsTheme(theme)) return ("Equip", "Pocket/UI/tick_48", true);
-                        return PurchaseAction("Buy", "Cart", wallet.Count(Currency.Gold) >= ThemePrice);
+                        return PurchaseAction("Buy", "Cart", wallet.Count(Currency.Gold) >= ArcadeWallet.ThemePrice);
                     },
                     () =>
                     {
-                        if (!wallet.SelectTheme(theme, ThemePrice)) return false;
+                        if (!wallet.SelectTheme(theme)) return false;
                         ApplySelectedTheme();
                         return true;
                     });
@@ -381,6 +461,19 @@ namespace PocketArcade
                 SetArt(symbol, currentState.icon, Color.white);
             });
         }
+
+        private const string HintLabel = "Hint · 1";
+
+        private Button hudHint;
+
+        private void AddHintButton(Action showHint, Color color)
+        {
+            hudHint = Button(AddHudActionRow(alignLeft: true), HintLabel, showHint, color, 25, icon: "UI/ticket_48");
+            FitActionButton(hudHint.GetComponentInChildren<Text>(), HudButtonHeight);
+        }
+
+        // Only charge after the game finds a playable hint. Daily unlimited uses don't apply.
+        private bool SpendHintTicket() => SpendSupportTicket(allowUnlimited: false);
 
         private bool SpendSupportTicket(bool allowUnlimited = true)
         {

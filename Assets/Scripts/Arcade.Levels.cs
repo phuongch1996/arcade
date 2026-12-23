@@ -87,8 +87,9 @@ namespace PocketArcade
             score = 0;
             undoHistory.Clear();
             undoButton = null;
-            usedRevive = false;
-            goldPaidThisRun = 0;
+            // A resumed board keeps the original payout even after returning to Home.
+            usedRevive = restoringBoard?.revived ?? false;
+            goldPaidThisRun = Math.Max(0, restoringBoard?.paid ?? 0);
             gameplayTime = 0;
             tick = null;
             BuildPage(true);
@@ -106,6 +107,7 @@ namespace PocketArcade
             var list = levelSets[game];
             var wellHud = game == Game.FallDown && inGame && current == game && level != null
                 ? (score.ToString(),statusDetail.text) : default;
+            collapseRequested = true;
             level = null;
             if (game == Game.Rhythm)
             {
@@ -218,6 +220,7 @@ namespace PocketArcade
             runSeed = seed;
             level = preset;
             random = new System.Random(runSeed);
+            adSchedule?.BeginRound();
             ResetGamePage(game);
             OpenGameplay(game, arrowSave);
             FadeIn(body);

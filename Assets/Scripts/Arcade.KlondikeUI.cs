@@ -150,9 +150,9 @@ namespace PocketArcade
 
         private void HintKlondike()
         {
-            if (ended || GameplayPaused || freeHolding) return;
+            if (ended || GameplayPaused || freeHolding || freeHintUntil>gameplayTime) return;
             if (!FindKlondikeHint()) { FreeMessage("No available move"); return; }
-            if (SpendSupportTicket(false))
+            if (SpendHintTicket())
             {
                 RenderKlondike(0);
                 if (cardSource!=Pile.None) ForFreeSelection(v=>v.face.color=BeatBlue);

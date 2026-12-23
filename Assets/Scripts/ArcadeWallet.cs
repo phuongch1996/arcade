@@ -7,7 +7,8 @@ namespace PocketArcade
     {
         public enum Currency { Gold, Ticket }
         private const string SaveKey = "arcade.wallet.v1";
-        private const int ExpansionPrice = 100, TicketPrice = 50, TicketTradeIn = 25;
+        private const int ExpansionPrice = 100;
+        internal const int TicketPrice = 200, TicketTradeIn = 25;
 
         [Serializable]
         private sealed class Balance
@@ -24,6 +25,8 @@ namespace PocketArcade
             public Balance gold = new(500);
             public Balance ticket = new(5);
             public int chestDay, ownedThemes, activeTheme;
+            public bool noAds;
+            public System.Collections.Generic.List<string> paidGoldOrders;
         }
 
         private readonly State state;
@@ -43,6 +46,33 @@ namespace PocketArcade
             if (state?.gold == null || state.ticket == null || state.gold.capacity < 500 || state.ticket.capacity < 5)
                 state = new State();
         }
+
+        public bool NoAds => state.noAds;
+
+        // Store the entitlement or transaction ID together with the new balance before acknowledgement.
+        internal bool DeliverPurchase(string id, string transaction, bool restored)
+        {
+            if (id == PouchStore.NoAds)
+            {
+                if (state.noAds) return true;
+                if (!restored && string.IsNullOrEmpty(transaction)) return false;
+                state.noAds = true;
+                if (!restored) AddPaidGold(300);
+            }
+            else if (id == PouchStore.Gold && !restored && !string.IsNullOrEmpty(transaction))
+            {
+                state.paidGoldOrders ??= new();
+                if (state.paidGoldOrders.Contains(transaction)) return true;
+                state.paidGoldOrders.Add(transaction);
+                AddPaidGold(1000);
+            }
+            else return false;
+            Save();
+            return true;
+        }
+
+        private void AddPaidGold(int amount) =>
+            state.gold.count = checked(state.gold.count + amount);
 
         private Balance Get(Currency currency) => currency == Currency.Gold ? state.gold : state.ticket;
         public int Count(Currency currency) => Get(currency).count;
@@ -123,6 +153,9 @@ namespace PocketArcade
         public bool ChestAvailable => state.chestDay < Day(now().LocalDateTime) &&
             (!Full(Currency.Gold) || !Full(Currency.Ticket));
 
+        public bool HasReward(Currency currency, bool chestEnabled) =>
+            FreeAvailable(currency) || BonusAvailable(currency) || (chestEnabled && ChestAvailable && !Full(currency));
+
         public bool ClaimChest()
         {
             if (!ChestAvailable) return false;
@@ -177,12 +210,14 @@ namespace PocketArcade
         public int ActiveTheme => state.activeTheme;
         public bool OwnsTheme(int theme) => theme == 0 || (state.ownedThemes & (1 << theme)) != 0;
 
-        public bool SelectTheme(int theme, int price)
+        public const int ThemePrice = 1000;
+
+        public bool SelectTheme(int theme)
         {
             if (!OwnsTheme(theme))
             {
-                if (state.gold.count < price) return false;
-                state.gold.count -= price;
+                if (state.gold.count < ThemePrice) return false;
+                state.gold.count -= ThemePrice;
                 state.ownedThemes |= 1 << theme;
             }
             state.activeTheme = theme;

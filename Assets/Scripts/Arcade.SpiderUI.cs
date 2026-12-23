@@ -7,7 +7,7 @@ namespace PocketArcade
 {
     public sealed partial class Arcade
     {
-        private const float SpiderTop=370, SpiderWidth=64, SpiderHeight=96;
+        private const float SpiderTop=8, SpiderWidth=64, SpiderHeight=96;
         private static readonly Color32[] SpiderColors={
             new(23,201,225,255),new(67,133,255,255),new(255,205,21,255),new(247,91,155,255)
         };
@@ -27,7 +27,8 @@ namespace PocketArcade
         private static readonly Color32 SpiderBlue=new(24,109,173,255);
         private readonly Sprite[] spiderDeck=new Sprite[56];
         private int spiderHover=-1;
-        private RectTransform spiderPreview;
+        private const float SpiderTableWidth=1000, SpiderLeft=140, SpiderStride=72;
+        private Text spiderRunCount;
 
         // Tools/PocketArt/SpiderCards.cs draws the deck from the top left.
         private Sprite SpiderSprite(int frame)
@@ -61,33 +62,17 @@ namespace PocketArcade
                 Size((RectTransform)button.transform, 72, 72);
         }
 
-        private void SpiderStats(RectTransform parent,bool preview)
-        {
-            if(preview) spiderPreview=parent;
-            freeScore=BeatText(parent,preview ? "0" : score.ToString(),182,38,356,66,54);
-            freeClock=BeatText(parent,"00:00",212,105,296,40,33);
-            BeatText(parent,"Best "+(preview ? 0 : PlayerPrefs.GetInt(LevelScoreKey())),190,153,340,36,25);
-        }
-
         private void FitSpider()
         {
             if (!cardTable || cardTable.parent!=page) return;
-            float space=page.rect.height-page.GetComponent<VerticalLayoutGroup>().padding.bottom-115;
-            if(level==null)
-            {
-                // Keep the score preview above the selector, even on short displays.
-                float factor=Mathf.Max(.1f,Mathf.Min(1,Mathf.Min(page.rect.width/720,space/(218+cardTable.sizeDelta.y))));
-                spiderPreview.localScale=cardTable.localScale=Vector3.one*factor;
-                float halfHeight=cardTable.sizeDelta.y*factor*.5f;
-                float center=Mathf.Clamp(page.rect.height*.5f,115+206*factor+halfHeight,115+space-halfHeight-12*factor);
-                cardTable.anchoredPosition=Vector2.up*(page.rect.height*.5f-center);
-                return;
-            }
-            float scale=Mathf.Max(.1f,Mathf.Min(page.rect.width/720,space/780));
+            if (level==null) { FitFreeTable(); return; }
+            float room=Mathf.Max(1,page.rect.height-page.GetComponent<VerticalLayoutGroup>().padding.bottom-FreeTableTop);
+            float scale=Mathf.Max(.1f,Mathf.Min((page.rect.width-32)/SpiderTableWidth,room/352));
+            cardTable.anchoredPosition=Vector2.down*FreeTableTop;
             cardTable.localScale=Vector3.one*scale;
-            float height=space/scale;
+            float height=room/scale;
             if (Mathf.Approximately(cardTable.sizeDelta.y,height)) return;
-            cardTable.sizeDelta=new Vector2(720,height);
+            cardTable.sizeDelta=new Vector2(SpiderTableWidth,height);
             if (spiderViews[0]?.face && spiderViews[0].face.transform.parent==cardTable)
             {
                 spiderStockPressed=freeHolding=false;
@@ -101,11 +86,15 @@ namespace PocketArcade
         {
             BuildSolitaireTable(UndoSpider,HintSpider);
             FitSpider();
+            BeatText(cardTable,"Deal",5,0,130,36,23);
+            spiderRunCount=BeatText(cardTable,"",865,0,130,36,23);
+            var home=BeatBox(cardTable,"Completed runs",SpiderHome(0).x-32,-SpiderHome(0).y-48,64,96,FreeGrey);
+            BeatBox(home.transform,"Inset",2,2,60,92,Color.black);
             spiderStockPressed=false;
             spiderHover=-1;
             for (int col=0;col<10;col++)
             {
-                var empty=BeatBox(cardTable,"Empty column",4+72*col,SpiderTop,64,96,FreeGrey);
+                var empty=BeatBox(cardTable,"Empty column",SpiderLeft+4+SpiderStride*col,SpiderTop,64,96,FreeGrey);
                 BeatBox(empty.transform,"Inset",2,2,60,92,Color.black);
                 spiderSlots[col]=empty;
             }
@@ -128,7 +117,7 @@ namespace PocketArcade
             BindPlayInput(cardTable,PressSpider,DragSpider,ReleaseSpider);
         }
 
-        private Vector2 SpiderPosition(int col,int row) => new(36+72*col,-SpiderTop-48-spiderOffsets[col,row]);
+        private Vector2 SpiderPosition(int col,int row) => new(SpiderLeft+SpiderStride*(col+.5f),-SpiderTop-48-spiderOffsets[col,row]);
 
         private int LayoutSpiderColumn(int col)
         {
@@ -143,17 +132,19 @@ namespace PocketArcade
             int hidden=0;
             while(hidden<first && !cards[hidden].Up) hidden++;
             int blocked=first-hidden, playable=cards.Count-1-first;
-            float open=Mathf.Clamp((available-4*first)/Mathf.Max(1,playable),18,24);
+            // Reserve room for every blocked face even with a long run on a short screen.
+            float minGap=Mathf.Min(4,available/(cards.Count-1));
+            float open=Mathf.Min(24,(available-minGap*first)/Mathf.Max(1,playable));
             float rest=available-open*playable;
-            float back=hidden==0 ? 0 : Mathf.Clamp((rest-24*blocked)/hidden,4,24);
+            float back=hidden==0 ? 0 : Mathf.Clamp((rest-24*blocked)/hidden,minGap,24);
             float face=blocked==0 ? 0 : Mathf.Min(24,(rest-back*hidden)/blocked);
             for (int i=1;i<cards.Count;i++)
                 spiderOffsets[col,i]=spiderOffsets[col,i-1]+(i<=hidden ? back : i<=first ? face : open);
             return first;
         }
 
-        private Vector2 SpiderStock => new(36,-148);
-        private static Vector2 SpiderHome(int run) => new(36+72*run,-253);
+        private Vector2 SpiderStock => new(70,-130);
+        private static Vector2 SpiderHome(int run) => new(930,-90-28*run);
 
         private void RenderSpider(SpiderMotion motion)
         {
@@ -164,6 +155,7 @@ namespace PocketArcade
             };
             freeTween=freeDuration;
             spiderAnimation=0;
+            spiderRunCount.text=SpiderRuns+" / 8";
             freeHintUntil=0;
             freeScore.text=score.ToString();
             UpdateFreeClock();
@@ -225,7 +217,7 @@ namespace PocketArcade
             if (motion==SpiderMotion.Collect)
             {
                 foreach (var spark in spiderSparks) spark.transform.SetAsLastSibling();
-                PlayGameSound("won",.48f);
+                if (SpiderRuns < 8) PlayGameSound("won",.48f);
             }
             if (freeTween>0) AnimateSpider(0);
         }
@@ -285,10 +277,10 @@ namespace PocketArcade
 
         private void HintSpider()
         {
-            if (ended || GameplayPaused || freeHolding || spiderStockPressed || SpiderBusy) return;
+            if (ended || GameplayPaused || freeHolding || spiderStockPressed || SpiderBusy || freeHintUntil>gameplayTime) return;
             int target=FindSpiderHint();
             if (target<0 && !CanSpiderDeal) { FreeMessage("No available move"); return; }
-            if (SpendSupportTicket(false))
+            if (SpendHintTicket())
             {
                 RenderSpider(SpiderMotion.Still);
                 if (target<0)
@@ -309,7 +301,7 @@ namespace PocketArcade
             cardSource=Pile.None;
         }
 
-        private bool OnSpiderStock(Vector2 p) => cardStock.Count>0 && p.x>=0 && p.x<=72 &&
+        private bool OnSpiderStock(Vector2 p) => cardStock.Count>0 && Mathf.Abs(p.x-SpiderStock.x)<=36 &&
             p.y>=SpiderStock.y-48 && p.y<=SpiderStock.y+48+(cardStock.Count/10-1)*12;
 
         private void PressSpider(Vector2 screen)
@@ -321,7 +313,7 @@ namespace PocketArcade
             Vector2 p=TablePoint(screen);
             spiderFinger=playInput.PointerId;
             if (OnSpiderStock(p)) { spiderStockPressed=true; return; }
-            int col=Mathf.FloorToInt(p.x/72);
+            int col=Mathf.FloorToInt((p.x-SpiderLeft)/SpiderStride);
             if (col<0 || col>=10 || p.y> -SpiderTop) return;
             var cards=cardColumns[col];
             if (cards.Count==0 || p.y<SpiderPosition(col,cards.Count-1).y-48) return;

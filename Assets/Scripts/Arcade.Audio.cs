@@ -131,16 +131,14 @@ namespace PocketArcade
             voice.Play();
         }
 
-        private void PlayRoundResult(bool won)
+        private bool RoundIsDraw => current switch
         {
-            // Keep sound decisions separate from rewards and score persistence.
-            string sound = current switch
-            {
-                Game.TicTacToe when !winStroke => "tied",
-                Game.Coreball => score >= level.goal ? "won" : "lost",
-                _ => won ? "won" : "lost"
-            };
-            PlayGameSound(sound);
-        }
+            Game.TicTacToe => !winStroke,
+            Game.Gomoku => gomokuWinner == 0,
+            Game.DotsAndBoxes => dotScores[1] == dotScores[2],
+            _ => false
+        };
+
+        private void PlayRoundResult(bool won) => PlayGameSound(RoundIsDraw ? "tied" : won ? "won" : "lost");
     }
 }

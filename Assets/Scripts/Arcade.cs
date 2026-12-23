@@ -37,16 +37,16 @@ namespace PocketArcade
 
         private static readonly Entry[] Catalog =
         {
-            new(Game.Game2048, "2048", "Puzzles", "Slide tiles and combine matching values."),
-            new(Game.Arrows, "Arrow Escape", "Puzzles", "Clear a route for every bent arrow."),
+            new(Game.Game2048, "2048", "Puzzles", "Swipe to slide all tiles. Equal numbers merge when they touch. Make a 2048 tile and keep playing for a higher score."),
+            new(Game.Arrows, "Arrow Escape", "Puzzles", "Tap an arrow to slide it off the board. If another arrow blocks its path, free that one first. Clear all arrows to win."),
             new(Game.Balloon, "Balloon Volley", "Arcade", "Time one shot through the swaying balloons. Pop at least 140 to win."),
             new(Game.Rhythm, "Beat Blocks", "Arcade", "Tap each tile when the blue fill reaches the top. Use Offset to adjust timing."),
             new(Game.Bounce, "Spring Jump", "Arcade", "Hold to charge and release to jump. Land on any pillar. Only a new pillar earns points."),
-            new(Game.BubbleShooter, "Bubble Shooter", "Arcade", "Aim bubbles to clear clusters of three."),
+            new(Game.BubbleShooter, "Bubble Shooter", "Arcade", "Hold and drag to aim, then release to shoot. Match three or more bubbles of one color. Clear the board before the bubbles reach the dashed line."),
             new(Game.Coreball, "Pin Circle", "Arcade", "Tap to shoot a pin straight up. Avoid the pins on the rotating wheel."),
             new(Game.Dino, "Desert Dash", "Arcade", "Tap the right side to jump over cacti. Hold the left side to duck under flocks of birds."),
-            new(Game.DotsAndBoxes, "Dots and Boxes", "Table", "Close squares and claim more than the rival."),
-            new(Game.FallDown, "Downwell", "Arcade", "Hold the left or right half to move. Stay on screen. Score +1 per second and +1 per new platform."),
+            new(Game.DotsAndBoxes, "Dots and Boxes", "Table", "Tap between two dots to draw a line. Close a box to claim it and take another turn. Win by collecting the most boxes."),
+            new(Game.FallDown, "Downwell", "Arcade", "Drag left or right to land on platforms. Stop dragging to stop moving sideways. Avoid the top and bottom. Score +1 per second and +1 per new platform."),
             new(Game.FreeCell, "FreeCell", "Table", "Tap to move or drag a card or run. Stack down in alternating colors. Use the four cells to free cards. Build each suit from Ace to King. Moves and auto-collection cost points. Finish faster for a bonus."),
             new(Game.FruitMerge, "Orchard Drop", "Arcade", "Drag to aim and release to drop. Match fruits to merge. Keep fruit below the dashed line."),
             new(Game.Gomoku, "Five in a Row", "Table", "Tap a blue dot to place a stone. Red goes first. Connect five across, down or diagonally to win."),
@@ -56,10 +56,10 @@ namespace PocketArcade
             new(Game.Klotski, "Number Slide", "Puzzles", "Tap a tile in the same row or column as the gap to slide the whole line. Sort the numbers left to right, top to bottom, or rebuild the picture. Normal tracks time. Challenge counts each slide once."),
             new(Game.LiquidSort, "Liquid Sort", "Puzzles", "Tap a tube, then a highlighted destination. Pour onto the same color or into an empty tube. Fill each tube with one color in as few pours as possible."),
             new(Game.MemoryCard, "Memory Pairs", "Memory", "Flip two cards to match pictures. Clear the board quickly to keep your points."),
-            new(Game.MemoryKey, "Memory Keys", "Memory", "Watch and repeat the sequence of lit keys."),
+            new(Game.MemoryKey, "Memory Keys", "Memory", "Watch which keys move and listen to the notes. Tap the keys in the same order. Each round adds one more note."),
             new(Game.Minesweeper, "Minesweeper", "Puzzles", "Tap to reveal a tile. Numbers count nearby mines. Swipe down to mark or unmark a tile. Open all safe tiles to win."),
             new(Game.Pong, "Paddle Duel", "Arcade", "Touch your half to serve. Drag up or down to return the ball. First to 5 wins."),
-            new(Game.Quick100, "Quick 100", "Memory", "Pop the bubbles from 1 upward. Turn on Hint to pulse the next number after 5 seconds."),
+            new(Game.Quick100, "Quick 100", "Memory", "Pop the bubbles from 1 upward. Tap Hint to highlight the next number for 1 ticket."),
             new(Game.Schulte, "Schulte Table", "Memory", "Tap from 1 to the last number. Correct taps add 10 points and mistakes cost 10. Finish faster for a higher score."),
             new(Game.SlidingPuzzle, "Element Clash", "Puzzles", "Hold to drag and line up 3 or more. Arrows show double damage. Combos multiply damage. Match clocks to gain time."),
             new(Game.Snake, "Snake", "Arcade", "Swipe to turn. Each pink orb gives one point and adds a segment. Avoid the walls and your own body."),
@@ -69,7 +69,7 @@ namespace PocketArcade
             new(Game.Storage, "Shelf Sort", "Puzzles", "Drag an item to a free front slot. Match three on a shelf to refill the timer."),
             new(Game.Sudoku, "Sudoku", "Puzzles", "Use 1–9 once per row, column and box. Tap the pencil for notes or the eraser to clear a cell."),
             new(Game.Tetris, "Falling Blocks", "Arcade", "Tap to rotate. Drag sideways to move. Pull down to speed up and release to drop."),
-            new(Game.TicTacToe, "Tic-Tac-Toe", "Table", "Play three in a row against a friend or the CPU."),
+            new(Game.TicTacToe, "Tic-Tac-Toe", "Table", "Tap an empty square to place your mark. Get three in a row across, down or diagonally before your opponent does."),
             new(Game.TowerStack, "Tower Stack", "Arcade", "Tap to place a floor. Each new layer moves along the other axis. Align perfectly for a combo. Undo removes two floors."),
             new(Game.Zuma, "Marble Trail", "Arcade", "Aim and release to shoot. Tap the launcher to swap colors. Join three or more to clear them.")
         };
@@ -103,10 +103,17 @@ namespace PocketArcade
         private readonly HashSet<Game> favorites = new();
 
         public static int GameCount => Catalog.Length;
+        internal bool CanAskReminderPermission => !inGame && !AdBlocking && !adBackground && shop == null && settings == null;
+        internal bool ReminderPlayActive => inGame && level != null && !ended && !GameplayPaused &&
+            settings == null && !adBackground && (current != Game.Rhythm || beatPlaying && !beatPaused);
 
         private void Awake()
         {
-            Application.targetFrameRate = 60;
+            ApplyFrameRate();
+#if UNITY_ANDROID && !UNITY_EDITOR
+            InvokeRepeating(nameof(CheckDisplayRate), 2f, 2f);
+#endif
+            adRules = new AdSettings();
             wallet = new ArcadeWallet();
             LoadFavorites();
             InitializeAudioSettings();
@@ -132,19 +139,41 @@ namespace PocketArcade
             scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            CreateScreenBackdrop();
-            Home();
+            scaler.referenceResolution = PortraitResolution;
+            if (Application.isBatchMode)
+            {
+                CreateScreenBackdrop();
+                Home();
+                return;
+            }
+            BeginLaunch(seedSource.Next(WalletThemes.Length));
+            StartStore();
+            StartAdvertising();
+#if !UNITY_EDITOR && (UNITY_ANDROID || UNITY_IOS)
+            gameObject.AddComponent<PlayPouchReminders>();
+#endif
         }
 
         private void Update()
         {
+            StepTransitions();
+            UpdateStore();
+            UpdateAdvertising();
+            if (launchCover != null)
+            {
+                UpdateLaunch(Time.realtimeSinceStartupAsDouble);
+                return;
+            }
             UpdateMusicMix();
             FitPageSafeArea();
+            if (AdBlocking || UiMoving) return;
+            if (offers != null)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) CloseOffers();
+                return;
+            }
             if (settings != null)
             {
-#if UNITY_IOS && !UNITY_EDITOR
-                PollRestorePurchases();
-#endif
                 if (Input.GetKeyDown(KeyCode.Escape)) CloseSettings();
                 return;
             }
@@ -156,13 +185,19 @@ namespace PocketArcade
             }
             if (!inGame)
             {
+                // Daily gifts and timed bonuses can become available while Home stays open.
+                if (Time.unscaledTime >= refreshShopAt)
+                {
+                    RefreshShopDot();
+                    refreshShopAt = Time.unscaledTime + .5f;
+                }
                 AnimateHomeBackdrop(Time.unscaledDeltaTime);
                 return;
             }
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (gameOverlay != null) CloseGameOverlay();
-                else Home();
+                else ReturnToLibrary();
                 return;
             }
             if (!ended && !GameplayPaused)
@@ -180,6 +215,7 @@ namespace PocketArcade
             SaveKlondikeRound(); SaveSpiderRound();
             SaveSlide(); SaveLiquid();
             SaveOrchard(); SaveBoardRound();
+            collapseRequested = inGame;
             inGame = false;
             tick = null;
             StopAllCoroutines();
@@ -192,13 +228,15 @@ namespace PocketArcade
             {
                 string selection = name;
                 Color color = filter == name ? LimeTheme : name == "Table" ? GrapeTheme : CategoryTheme(name);
-                Button(filters, name, () => { filter = selection; Home(); }, color, 22, ButtonKind.Tab);
+                Button(filters, name, () => { filter = selection; Home(); FadeIn(libraryScroll.content); }, color, 22, ButtonKind.Tab);
             }
 
             RectTransform viewport = Element("Game library", page);
             viewport.gameObject.AddComponent<Image>().color = Color.clear;
             viewport.gameObject.AddComponent<RectMask2D>();
-            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            var scroll = libraryScroll = viewport.gameObject.AddComponent<ScrollRect>();
+            libraryCover = null;
+            centerLibraryRow = false;
             Size(viewport, -1, 800);
             viewport.GetComponent<LayoutElement>().flexibleHeight = 1;
             scroll.horizontal = false;
@@ -225,11 +263,17 @@ namespace PocketArcade
             foreach (var entry in Catalog)
             {
                 if (filter != "All" && entry.Category != filter) continue;
-                var item = Button(content, "", () => StartGame(entry.Id), Color.clear, kind: ButtonKind.Piece);
+                var item = Button(content, "", null, Color.clear, kind: ButtonKind.Piece);
                 item.name = entry.Title;
                 var artwork = GameCover(item.transform, entry.Id, ActivePalette.Card);
                 BindTheme(artwork, ThemePart.Card);
                 var cover = artwork.rectTransform;
+                if (entry.Id == librarySelection) libraryCover = cover;
+                item.onClick.AddListener(() =>
+                {
+                    PlayGameSound("click", .35f);
+                    EnterFromLibrary(entry.Id, cover);
+                });
                 cover.anchorMin = cover.anchorMax = new Vector2(.5f, 1);
                 cover.pivot = new Vector2(.5f, 1);
                 cover.sizeDelta = Vector2.one * coverSize;
@@ -314,13 +358,16 @@ namespace PocketArcade
             var identity = Stack(row, null, 6);
             Size(identity, 0, headerHeight);
             identity.GetComponent<LayoutElement>().flexibleWidth = 1;
-            var title = Label(identity, "Pocket Arcade", 48, 60, Ink, TextAnchor.MiddleLeft);
+            var title = Label(identity, "PlayPouch", 48, 60, Ink, TextAnchor.MiddleLeft);
             title.fontStyle = FontStyle.Bold;
             title.verticalOverflow = VerticalWrapMode.Overflow;
             AddControlShadow(title.gameObject, true);
             AddHomeWallet(identity);
 
-            HeaderIcon(row, "Shop", "UI/cart_48", GrapeTheme, () => OpenShop(0));
+            AddNoAdsIcon(row);
+            var cart = HeaderIcon(row, "Shop", "UI/cart_48", GrapeTheme, () => OpenShop(0));
+            homeShopDot = AddRewardDot(cart, 25);
+            RefreshShopDot();
             HeaderIcon(row, "Settings", "UI/settings_48", LimeTheme, OpenSettings);
         }
 
@@ -336,7 +383,8 @@ namespace PocketArcade
             if (page.anchorMax != top) page.anchorMax = top;
 
             float canvasHeight = ((RectTransform)canvas.transform).rect.height;
-            int bottomPadding = Mathf.CeilToInt(Mathf.Max(0, ScreenBottomMargin - safeBottom) * canvasHeight);
+            float banner = (formats?.BannerHeightPixels ?? 0) / (float)height;
+            int bottomPadding = Mathf.CeilToInt(Mathf.Max(banner, ScreenBottomMargin - safeBottom) * canvasHeight);
             var layout = page.GetComponent<VerticalLayoutGroup>();
             var padding = layout.padding;
             if (padding.bottom != bottomPadding)
@@ -359,6 +407,7 @@ namespace PocketArcade
 
         private void LateUpdate()
         {
+            if (centerLibraryRow) CenterLibraryRow();
             FitGameBody();
             if (resultPanel != null) FitGameResult();
         }
@@ -416,7 +465,16 @@ namespace PocketArcade
             if (current == Game.Coreball && level != null) FitPinCircle();
         }
 
-        public void StartGame(Game game) => ChooseLevel(game);
+        public void StartGame(Game game)
+        {
+            ChooseLevel(game);
+            // Only entering from the library should introduce a game, never a restart or mode change.
+            string key = InstructionsKey(game);
+            if (PlayerPrefs.HasKey(key)) return;
+            ShowGameInfo();
+            PlayerPrefs.SetInt(key, 1);
+            PlayerPrefs.Save();
+        }
 
         private void OpenGameplay(Game game, ArrowSave arrowSave = null)
         {
@@ -460,8 +518,7 @@ namespace PocketArcade
             }
         }
 
-        // These two Godot GameInfo resources have landscape enabled in APK 1089194.
-        private static bool UsesLandscape(Game game) => game is Game.Dino or Game.Pong;
+        private static bool UsesLandscape(Game game) => game is Game.Dino or Game.Pong or Game.FreeCell or Game.Spider;
 
         private void BuildPage(bool game)
         {
@@ -472,13 +529,16 @@ namespace PocketArcade
             var orientation = landscape ? ScreenOrientation.LandscapeLeft : ScreenOrientation.Portrait;
             if (DeviceScreen.orientation != orientation) DeviceScreen.orientation = orientation;
 #endif
+            if (offers != null) CloseOffers();
             if (settings != null) CloseSettings();
             if (shop != null) CloseShop();
             homeSceneSpace = null;
             themeViews.Clear();
+            cancelAdLoad?.Invoke();
             gameOverlay = null;
             gameResult = null;
             resultPanel = null;
+            hudHint = null;
             playInput = null;
             playTapArea = null;
             gameViewport = null;

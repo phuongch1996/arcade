@@ -337,7 +337,6 @@ namespace PocketArcade
             if(keyPosition==keyPattern.Count) NextKeySequence();
         }
 
-        private bool quickHints;
         private RectTransform quickPanel;
 
         private void QuickToggle(RectTransform row,string title,float width,bool value,Action<bool> changed)
@@ -362,16 +361,6 @@ namespace PocketArcade
             });
         }
 
-        private void SetQuickHints(bool enabled)
-        {
-            quickHints=enabled;
-            quickIdle=0;
-            if(level!=null && quickExpected<=quickTiles.Length && quickTiles[quickExpected-1]!=null)
-                quickTiles[quickExpected-1].localScale=Vector3.one;
-            PlayerPrefs.SetInt("quick.hints",enabled?1:0);
-            PlayerPrefs.Save();
-        }
-
         private void ShowQuickOptions()
         {
             body.gameObject.SetActive(false);
@@ -379,10 +368,9 @@ namespace PocketArcade
             var setup=levelSets[Game.Quick100][3].Copy();
             int mode=Mathf.Clamp(PlayerPrefs.GetInt("quick.mode",1),0,2);
             bool timed=PlayerPrefs.GetInt("quick.challenge")==1;
-            quickHints=PlayerPrefs.GetInt("quick.hints")==1;
             setup.goal=Mathf.Clamp(PlayerPrefs.GetInt("quick.count",setup.goal),10,400);
             setup.seconds=Mathf.Clamp(PlayerPrefs.GetInt("quick.limit",(int)setup.seconds),0,600);
-            quickPanel=BeatBox(gameViewport,"Quick 100 options",0,0,500,530,DotBackground).rectTransform;
+            quickPanel=BeatBox(gameViewport,"Quick 100 options",0,0,500,444,DotBackground).rectTransform;
             quickPanel.anchorMin=quickPanel.anchorMax=quickPanel.pivot=Vector2.one*.5f;
             BeatText(quickPanel,"Quick 100",10,6,480,62,38);
             RectTransform RowAt(string name,int y)
@@ -391,11 +379,10 @@ namespace PocketArcade
                 BeatPlace(row,16,y,468,68);
                 return row;
             }
-            QuickToggle(RowAt("Hint option",82),"Hint",468,quickHints,SetQuickHints);
             var classic=Element("Classic",quickPanel);
             var challenge=Element("Timed",quickPanel);
-            BeatPlace(classic,0,0,500,440);
-            BeatPlace(challenge,0,0,500,530);
+            BeatPlace(classic,0,0,500,358);
+            BeatPlace(challenge,0,0,500,444);
             void Range(RectTransform panel,string title,int top,int min,int max,int value,Action<int> change,Func<int,string> format)
             {
                 var slider=BeatRange(panel,title,top,360,min,max,value,change,format:format);
@@ -405,21 +392,21 @@ namespace PocketArcade
                 slider.onValueChanged.AddListener(Fill);
                 Fill(value);
             }
-            Range(classic,"Difficulty",254,0,2,mode,n=>mode=n,n=>BeatModes[n]);
-            Range(challenge,"Bubbles",254,10,400,setup.goal,n=>setup.goal=n,n=>n.ToString());
-            Range(challenge,"Time",340,0,600,(int)setup.seconds,n=>setup.seconds=n,n=>$"{n/60:00}:{n%60:00}");
-            var footer=RowAt("Actions",350);
+            Range(classic,"Difficulty",168,0,2,mode,n=>mode=n,n=>BeatModes[n]);
+            Range(challenge,"Bubbles",168,10,400,setup.goal,n=>setup.goal=n,n=>n.ToString());
+            Range(challenge,"Time",254,0,600,(int)setup.seconds,n=>setup.seconds=n,n=>$"{n/60:00}:{n%60:00}");
+            var footer=RowAt("Actions",264);
             var start=SetupAction(footer,0,68,32,shadow:true);
             void Mode(bool enabled)
             {
                 timed=enabled;
                 challenge.gameObject.SetActive(timed);
                 classic.gameObject.SetActive(!timed);
-                quickPanel.sizeDelta=new Vector2(500,timed?530:444);
-                footer.anchoredPosition=new Vector2(16,timed?-436:-350);
+                quickPanel.sizeDelta=new Vector2(500,timed?444:358);
+                footer.anchoredPosition=new Vector2(16,timed?-350:-264);
             }
             Mode(timed);
-            QuickToggle(RowAt("Challenge option",168),"Challenge",468,timed,Mode);
+            QuickToggle(RowAt("Challenge option",82),"Challenge",468,timed,Mode);
             BeatClick(start,()=>{
                 PlayerPrefs.SetInt("quick.mode",mode);
                 PlayerPrefs.SetInt("quick.challenge",timed?1:0);
@@ -440,7 +427,7 @@ namespace PocketArcade
         private RectTransform[] quickTiles;
         private RectTransform quickRoot,quickEffects;
         private int quickExpected,quickDealt,quickParticle;
-        private float quickIntro,quickElapsed,quickLimit,quickIdle,quickFinish;
+        private float quickIntro,quickElapsed,quickLimit,quickHintTime,quickFinish;
         private readonly QuickSpeck[] quickSpecks=new QuickSpeck[144];
         private struct QuickSpeck
         {
@@ -453,10 +440,9 @@ namespace PocketArcade
         {
             body.gameObject.SetActive(false);
             controls.gameObject.SetActive(false);
-            quickHints=PlayerPrefs.GetInt("quick.hints")==1;
             quickExpected=1;
             quickDealt=quickParticle=0;
-            quickElapsed=quickIdle=quickFinish=0;
+            quickElapsed=quickHintTime=quickFinish=0;
             quickLimit=level.seconds;
             quickTiles=new RectTransform[level.goal];
             Array.Clear(quickSpecks,0,quickSpecks.Length);
@@ -469,6 +455,8 @@ namespace PocketArcade
             SetGameStatus(FormatRunTime(0),level.challenge?"":"Best "+(best==0?"-":FormatRunTime(best)));
             status.fontStyle=FontStyle.Normal;
             gamePauseButton.interactable=false;
+            AddHintButton(HintQuick, LimeTheme);
+            hudHint.interactable=false;
             quickIntro=(level.goal-1)*QuickStep+QuickGrow;
             tick=()=>AdvanceQuick(Time.unscaledDeltaTime);
         }
@@ -512,6 +500,7 @@ namespace PocketArcade
                 if(quickIntro>0) return;
                 quickEffects.SetAsLastSibling();
                 BindPlayInput(quickRoot,null,release:ReleaseQuick);
+                hudHint.interactable=true;
                 gamePauseButton.interactable=true;
                 dt=0;
             }
@@ -531,12 +520,21 @@ namespace PocketArcade
                 Finish("Time up",revive:ResumeQuick);
                 return;
             }
-            if(!quickHints) return;
-            quickIdle+=dt;
-            if(quickIdle<5) return;
-            float pulse=Mathf.Clamp01((quickIdle-5)/.85f);
-            quickTiles[quickExpected-1].localScale=Vector3.one*(1+.24f*Mathf.Sin(pulse*Mathf.PI));
-            if(pulse>=1) quickIdle-=5;
+            if(quickHintTime<=0) return;
+            quickHintTime=Mathf.Max(0,quickHintTime-dt);
+            float pulse=Mathf.Sin(quickHintTime*Mathf.PI*2/QuickHintDuration);
+            quickTiles[quickExpected-1].localScale=Vector3.one*(1+.28f*pulse*pulse);
+            hudHint.interactable=quickHintTime<=0;
+        }
+
+        private const float QuickHintDuration=1.5f;
+
+        private void HintQuick()
+        {
+            if(ended || GameplayPaused || quickIntro>0 || quickHintTime>0 || quickExpected>quickTiles.Length) return;
+            if(!SpendHintTicket()) return;
+            quickHintTime=QuickHintDuration;
+            hudHint.interactable=false;
         }
 
         private void ResumeQuick()
@@ -562,8 +560,9 @@ namespace PocketArcade
             PopQuick(tile.localPosition,tile.GetChild(0).GetComponent<Image>().color);
             PlayGameSound("pop",.5f);
             tile.gameObject.SetActive(false);
-            quickIdle=0;
+            quickHintTime=0;
             quickExpected++;
+            hudHint.interactable=quickExpected<=level.goal;
             if(quickExpected<=level.goal) return;
             gamePauseButton.interactable=false;
             quickFinish=.42f;

@@ -4,11 +4,43 @@ Hộp **35 mini-game offline** trong Unity **6000.3.30f1**. Mở thư mục dự
 
 Danh mục dựa trên 38 mini-game được đóng gói trong `1089194.apk` (`games.qkabi.offlinegames`). Pocket Arcade dùng gameplay, bố cục và nội dung được triển khai trong Unity. Các trò có thể chơi bằng chuột hoặc thao tác chạm. Một số trò còn hỗ trợ bàn phím. Điểm cao lưu cục bộ bằng PlayerPrefs.
 
+Khi mở PlayPouch, màn hình tải chọn ngẫu nhiên một trong bốn nền Classic, Midnight, Lagoon và Forest. Nền này không thay đổi theme đã chọn trong Shop. Mỗi lần khởi động, ba trò khác nhau được chọn ngẫu nhiên và xuất hiện lần lượt như chia bài.
+
+## Thông báo PlayPouch
+
+Game xin quyền gửi thông báo cục bộ khi vào Home trên Android và iOS. Danh sách 90 tiêu đề và nội dung tiếng Anh nằm trong `Assets/Resources/PlayPouchReminders.json`. Mỗi ngày có hai lượt theo giờ máy. Lượt sau số 90 dùng lại số 1. Game không gửi bù giờ đã qua trong ngày đầu tiên.
+
+Thời gian chơi được cộng theo giờ, bỏ qua Home, Shop, màn chọn chế độ, quảng cáo, tạm dừng và kết quả. Mỗi ngày dùng hai khung được chơi lâu nhất của ngày hôm trước, chọn giờ chơi nhiều nhất trong từng khung. Bốn khung là sáng 05:00–10:59, trưa 11:00–13:59, chiều 14:00–17:59 và tối 18:00–04:59.
+
+Nếu chỉ chơi một khung, sáng ghép với chiều và trưa ghép với tối. Giờ bổ sung lần lượt là 09:00, 12:00, 15:00 hoặc 20:00 tùy khung còn thiếu. Nếu không chơi hôm trước, hai giờ mặc định là 09:00 và 20:00.
+
+Ứng dụng lập lịch trước 60 ngày trên Android và 31 ngày trên iOS, cập nhật khi đang dùng và khi vào hoặc rời ứng dụng. Nếu ứng dụng không được mở trong thời gian dài hơn, lịch tiếp tục khi mở lại. Thứ tự tính theo các lượt đã đến giờ, không phụ thuộc vào việc người chơi có bấm thông báo hay không.
+
 ## Gold và Ticket
 
-Mở **Shop** hoặc chạm số dư ở Home để nhận quà hằng ngày, đổi Gold và Ticket, nâng sức chứa hoặc mua màu giao diện. Ví bắt đầu với sức chứa 500 Gold và 5 Ticket, lưu cục bộ cùng thời điểm nhận quà. **Offline bonus** có thời gian chờ và hạn mức riêng cho mỗi loại.
+Mở **Shop** hoặc chạm số dư ở Home để nhận quà hằng ngày, đổi Gold và Ticket, nâng sức chứa hoặc mua màu giao diện. Đổi **200 Gold lấy 1 Ticket** hoặc **1 Ticket lấy 25 Gold**. Ví bắt đầu với sức chứa 500 Gold và 5 Ticket, lưu cục bộ cùng thời điểm nhận quà. **Offline bonus** có thời gian chờ và hạn mức riêng cho mỗi loại.
 
-Gold được cộng ở màn kết quả theo luật thưởng từng trò. Ticket dùng cho **Undo**, **Hint** và **Revive** ở các trò có hỗ trợ. Sau ba lượt thưởng Ticket trong ngày, các thao tác hỗ trợ đủ điều kiện dùng vé vô hạn đến ngày UTC kế tiếp. Các trò Solitaire vẫn trừ vé thật khi dùng Undo hoặc Hint.
+Tra [bảng Gold theo từng game](Docs/Gold-Audit.html) hoặc [dữ liệu CSV](Docs/Gold-Levels.csv). Bảng Arrow Escape cho phép thay đổi số lượt đi và thời gian. So với công thức gốc, Arrow Escape trả 25%, Liquid Sort trả 10%, Beat Blocks trả 20% và Falling Blocks Normal trả 15%. Tỷ lệ của Liquid Sort và Beat Blocks áp dụng cho cả ba độ khó. Trò chơi làm tròn xuống số Gold mỗi ván trước khi tính x2. Kết quả x2 trong bảng giả định ví vẫn còn chỗ sau phần thưởng gốc.
+
+Gold được cộng khi kết thúc ván. Pin Circle trả trước theo mốc và cộng phần lẻ khi kết thúc. Sau khi hồi sinh, mỗi lần tính lại chỉ trả phần Gold tăng thêm. Bản lưu mới của Bubble Shooter, Orchard Drop, Falling Blocks, Shelf Sort và Marble Trail ghi lại số Gold đã trả và lượt hồi sinh. Bản lưu cũ thiếu hai trường này sẽ dùng giá trị 0 và chưa hồi sinh.
+
+Theo quy tắc của APK, ví kiểm tra số dư trước khi nhận thưởng. Ví 499/500 nhận 10 Gold sẽ lên 509/500. Khi số dư đã đạt hoặc vượt sức chứa, ví dừng nhận Gold cho đến khi người chơi tiêu bớt hoặc mở rộng ví.
+
+**Daily chest** yêu cầu xem quảng cáo thưởng. Rương chung cho hai tab Gold và Tickets, nhận tối đa một lần mỗi ngày theo giờ địa phương. Khi quảng cáo xác nhận phần thưởng, ví nhận 100 Gold và 5 Ticket ở các ngăn còn chỗ. Nếu bỏ qua hoặc quảng cáo không tải được, lượt nhận vẫn còn.
+
+Ticket dùng cho **Undo**, **Hint** và **Revive** ở các trò có hỗ trợ. Sau ba lượt thưởng Ticket trong ngày, các thao tác hỗ trợ đủ điều kiện dùng vé vô hạn đến ngày UTC kế tiếp. Mỗi lượt **Hint** hợp lệ luôn tốn **1 Ticket** ở Arrow Escape, Sudoku, Quick 100, FreeCell, Klondike Solitaire và Spider Solitaire, kể cả khi có vé vô hạn. Hết vé thì mở mục Tickets trong Shop. Undo của các trò Solitaire vẫn dùng vé thật.
+
+Khi thắng, popup có ba đợt pháo hoa kèm tiếng nổ. Khi thua hoặc hòa, trò chơi phát âm thanh riêng cho từng kết quả. Tắt Sound trong Settings để tắt các hiệu ứng âm thanh này.
+
+## Theme và quảng cáo thử nghiệm
+
+- **Shop → Themes** giữ Classic miễn phí. Midnight, Lagoon và Forest có giá 1.000 Gold mỗi theme. Đổi lại theme đã sở hữu không tốn Gold. Nếu ví chưa đủ sức chứa, vào **Gold → Expand wallet** để tăng giới hạn.
+- **FreeCell, Klondike và Spider** có ba mẫu bài mở thêm trong mỗi game. **Number Slide** có ba mẫu hình. **Beat Blocks** có ba kiểu Note và bốn kiểu Cards mở thêm. Mẫu mặc định, bài hát và chế độ chơi luôn miễn phí.
+- Mỗi mẫu có nhãn **1 AD** cần một lượt quảng cáo được xác nhận thưởng. Bấm **Watch ad** để yêu cầu quảng cáo cho đúng mẫu đó. Đóng sớm, mất kết nối hoặc tải lỗi sẽ giữ nguyên lựa chọn cũ. Mẫu đã mở được lưu cục bộ theo từng trò và dùng được khi offline.
+- Game dùng [ID quảng cáo mẫu của Google](https://developers.google.com/admob/unity/test-ads) cho App Open, banner, Interstitial, Ad Break và Rewarded. Trên di động, game kiểm tra UMP trước khi yêu cầu quảng cáo. Android dùng Firebase Remote Config 14.3.0 với tên gói `com.vik.arcade`.
+- Xem [vị trí và giới hạn quảng cáo](Docs/AdMob.md) cùng [mẫu Remote Config](Docs/AdMob-RemoteConfig.json). Unity Editor hiển thị quảng cáo mô phỏng.
+- Gold gốc được cộng ngay khi kết thúc ván. Khi có nút **▶ AD 2× Gold**, mỗi lần xác nhận thưởng hợp lệ của AdMob cộng thêm đúng phần Gold gốc, tối đa một lần cho mỗi bảng kết quả. Người chơi có thể bỏ qua quảng cáo và giữ phần Gold gốc, hoặc chọn **Retry ad** nếu tải lỗi.
+- Để kiểm tra các tình huống thưởng giả lập và giá mua trong bản sao Play Mode, thêm `-checkThemes` vào lệnh chạy `RuleProbe.Open` trong [hướng dẫn kiểm tra](Docs/APK-Audio.md).
 
 ## Hình ảnh và âm thanh
 

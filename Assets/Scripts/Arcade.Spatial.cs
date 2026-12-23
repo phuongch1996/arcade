@@ -123,9 +123,7 @@ namespace PocketArcade
             for (int i = 0; i < arrowPaths.Count; i++)
                 if (board[arrowPaths[i].Cells[0]] != 0)
                     AddArrowView(arrowPaths[i], i + 1);
-            var statusRow = AddHudActionRow(alignLeft: true);
-            var hint = Button(statusRow, "Hint", HighlightArrow, SkyTheme, 26, icon: "Pocket/Hint");
-            FitActionButton(hint.GetComponentInChildren<Text>(), HudButtonHeight);
+            AddHintButton(HighlightArrow, SkyTheme);
             UpdateArrowStatus();
             tick = TickArrows;
             SaveArrowProgress();
@@ -185,11 +183,14 @@ namespace PocketArcade
 
         private void OnApplicationPause(bool paused)
         {
+            if (!paused) ApplyFrameRate();
+            AdPauseChanged(paused);
             if (paused && current == Game.BubbleShooter) CancelBubbleAim();
+            if (paused && current == Game.FallDown && playInput != null) playInput.Cancel();
             if (paused) { SaveArrowProgress(); SaveBubbleRound(); SaveFreeRound(); SaveKlondikeRound(); SaveSpiderRound(); SaveSlide(); SaveLiquid(); SaveOrchard(); SaveBoardRound(); }
         }
 
-        private void OnApplicationQuit() { SaveArrowProgress(); SaveBubbleRound(); SaveFreeRound(); SaveKlondikeRound(); SaveSpiderRound(); SaveSlide(); SaveLiquid(); SaveOrchard(); SaveBoardRound(); }
+        private void OnApplicationQuit() { StopAdvertising(); ReleaseRewardAd(); SaveArrowProgress(); SaveBubbleRound(); SaveFreeRound(); SaveKlondikeRound(); SaveSpiderRound(); SaveSlide(); SaveLiquid(); SaveOrchard(); SaveBoardRound(); }
 
         private int ArrowNeighbor(int cell, int direction)
         {
@@ -272,14 +273,15 @@ namespace PocketArcade
 
         private void HighlightArrow()
         {
-            if (ended || GameplayPaused) return;
-            ClearArrowHint();
-            arrowHint = arrowPaths.FirstOrDefault(path =>
+            if (ended || GameplayPaused || arrowHint != null && gameplayTime < arrowHintUntil) return;
+            var candidate = arrowPaths.FirstOrDefault(path =>
             {
                 int head = path.Cells[0];
                 return path.ImpactTime == 0 && board[head] != 0 && ArrowOpen(head, path.Direction, board[head]);
             });
-            if (arrowHint == null) return;
+            if (candidate == null || !SpendHintTicket()) return;
+            ClearArrowHint();
+            arrowHint = candidate;
             arrowHintUntil = gameplayTime + 1.4f;
             arrowHint.Tint.alpha = .5f;
         }

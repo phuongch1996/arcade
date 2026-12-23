@@ -46,27 +46,5 @@ namespace PocketArcade
             rect.sizeDelta = size;
             rect.anchoredPosition = offset;
         }
-
-        private RectTransform ShowBalloonResult(bool won, int best, out RectTransform actions, out Text reward)
-        {
-            gamePauseButton.interactable = false;
-            var veil = Element("Balloon result", actionField);
-            veil.gameObject.AddComponent<Image>().color = new Color32(31, 15, 35, 191);
-            Stretch(veil);
-            controls.SetAsLastSibling();
-            var panel = resultPanel = GamePopup(veil, 510);
-            var panelLayout = panel.GetComponent<VerticalLayoutGroup>();
-            panelLayout.padding = new RectOffset(28, 28, 30, 30);
-            panelLayout.spacing = 14;
-            Label(panel, won ? "Victory" : "Goal missed", 40, 58, Ink).fontStyle = FontStyle.Bold;
-            Label(panel, $"{score}/{level.count}", 64, 84, Ink).fontStyle = FontStyle.Bold;
-            Label(panel, $"Best {best}/{level.count}", 28, 36, Muted);
-            reward = Label(panel, "", 26, 40, Gold);
-            actions = Stack(panel, null, 10);
-            var actionLayout = actions.GetComponent<VerticalLayoutGroup>();
-            actionLayout.childForceExpandWidth = false;
-            actionLayout.childAlignment = TextAnchor.UpperCenter;
-            return veil;
-        }
     }
 }

@@ -73,12 +73,15 @@ namespace PocketArcade
             PlayGameSound("slide_up",.45f);
         }
 
+        private float DesertBottom => Mathf.Max(actionField.rect.height * ScreenBottomMargin,
+            page.GetComponent<VerticalLayoutGroup>().padding.bottom);
+
         private void TickDino()
         {
             bool left = false, jump = false;
             if (Input.GetMouseButton(0) && RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 actionField,Input.mousePosition,canvas.worldCamera,out Vector2 point) &&
-                actionField.rect.Contains(point) && point.y > actionField.rect.yMin+actionField.rect.height*ScreenBottomMargin &&
+                actionField.rect.Contains(point) && point.y > actionField.rect.yMin + DesertBottom &&
                 !RectTransformUtility.RectangleContainsScreenPoint(gameToolbar,Input.mousePosition,canvas.worldCamera))
             {
                 left = point.x < 0;
@@ -232,7 +235,7 @@ namespace PocketArcade
             float w=rect.width, h=rect.height;
             if (w<=0 || h<=0) return;
             float unit = Mathf.Min(h*.092f,w*.054f);
-            float floor = -h*.35f;
+            float floor = Mathf.Max(-h*.35f, -h*.5f + DesertBottom + unit*.25f);
             float flockLift = 5f/canvas.scaleFactor;
             float road = Mathf.Max(w*.51f,unit*2400/94);
             float offset = Mathf.Repeat(desertScroll*w/DesertTrackWidth,road);

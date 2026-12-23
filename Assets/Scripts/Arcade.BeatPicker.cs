@@ -121,7 +121,7 @@ namespace PocketArcade
         {
             beatOffset = Mathf.Clamp(PlayerPrefs.GetInt("beat.offset",15),0,300);
             rhythmDifficulty = Mathf.Clamp(PlayerPrefs.GetInt("beat.difficulty"),0,2);
-            beatSkin = Mathf.Clamp(PlayerPrefs.GetInt("beat.skin"),0,BeatSkins.Length+BeatCards.Length-1);
+            beatSkin = SelectedSkin("beat.skin",BeatSkins.Length+BeatCards.Length);
             gamePauseButton.interactable = false;
             gameContentWidth = 700;
             SetGameStatus("0","Best "+PlayerPrefs.GetInt(LevelScoreKey()));
@@ -201,21 +201,21 @@ namespace PocketArcade
                 var check=Art(tile.transform,"UI/checkbox_off_l_48");
                 check.name="Selected";
                 BeatPlace(check.rectTransform,179,8,42,42);
-                BeatClick(tile,()=>{
-                    if(song)
-                    {
+                if(song)
+                {
+                    BeatClick(tile,()=>{
                         levelIndex=id;
                         level=levelSets[Game.Rhythm][id];
                         PlayerPrefs.SetInt("beat.song",id);
                         SetGameStatus("0","Best "+PlayerPrefs.GetInt(LevelScoreKey()));
-                    }
-                    else
-                    {
-                        beatSkin=skin;
-                        PlayerPrefs.SetInt("beat.skin",skin);
-                    }
-                    MarkBeatChoice();
-                });
+                        MarkBeatChoice();
+                    });
+                }
+                else
+                {
+                    var name=(tab==1 ? "Note " : "Card ")+(id+1);
+                    SkinChoice(tile,art,skin,name,"beat.skin",()=>{ beatSkin=skin; MarkBeatChoice(); });
+                }
             }
             MarkBeatChoice();
             beatScroll.StopMovement();

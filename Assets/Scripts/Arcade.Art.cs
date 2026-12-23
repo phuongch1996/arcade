@@ -166,6 +166,9 @@ namespace PocketArcade
         {
             foreach (Sprite sprite in sprites.Values)
                 if (sprite != null) Destroy(sprite);
+            store?.Dispose();
+            StopAdvertising();
+            ReleaseRewardAd();
             StopGameAudio();
             if (fastPop != null) Destroy(fastPop);
         }

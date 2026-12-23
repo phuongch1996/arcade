@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "747744380476",
+    "project_id": "playpouch-f0832",
+    "storage_bucket": "playpouch-f0832.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:747744380476:android:79ebe10792d503788c6539",
+        "android_client_info": {
+          "package_name": "com.vik.arcade"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAxiTqUJwoVOiGHXbaa-hgBTTDWo8SL-a4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -88,8 +88,7 @@ namespace PocketArcade
             ArcadeBoard(688,934);
             int best=PlayerPrefs.GetInt(LevelScoreKey());
             sudokuBest="Best "+(best>0 ? FormatRunTime(best) : "—");
-            var hint=Button(AddHudActionRow(alignLeft:true),"Hint",RevealSudokuHint,LimeTheme,24,icon:"UI/ticket_48");
-            FitActionButton(hint.GetComponentInChildren<Text>(),HudButtonHeight);
+            AddHintButton(RevealSudokuHint, LimeTheme);
             sudokuFrames=new Image[81];
             sudokuTiles=new Image[81];
             sudokuLabels=new Text[81];
@@ -132,14 +131,14 @@ namespace PocketArcade
 
         private void RevealSudokuHint()
         {
-            if(ended) return;
+            if(ended || GameplayPaused) return;
             int hint=selectedCell;
             if(hint<0 || board[hint]==solution[hint])
             {
                 hint=0;
                 while(hint<81 && board[hint]==solution[hint]) hint++;
             }
-            if(hint>=81 || !SpendSupportTicket()) return;
+            if(hint>=81 || fixedCells[hint] || !SpendHintTicket()) return;
             selectedCell=hint;
             EnterGridNumber(solution[hint],true);
         }

@@ -21,7 +21,7 @@
 | Beat Blocks | Bảy bài, mỗi bài có ba độ khó. |
 | Spring Jump | Ba độ khó với khoảng cách và bề rộng bục khác nhau. |
 | Bubble Shooter | 4, 5 hoặc 6 màu, 5, 6 hoặc 7 hàng đầu, thêm hàng sau 5, 4 hoặc 3 phát trượt. |
-| Pin Circle | Trong Unity, cứ 13/17/21 ghim nhận 10/20/30 Gold tùy độ khó. Tiếp tục bắn đến khi va chạm. |
+| Pin Circle | APK dùng mốc 12/16/20 ghim, Unity giữ mốc riêng 13/17/21. Đạt mốc nhận 10/20/30 Gold tương ứng. Khi va chạm, cộng thêm phần thưởng theo số ghim còn lẻ, làm tròn xuống. |
 | Dots and Boxes | Bàn từ 1 đến 9 ô mỗi cạnh theo bước 2. Chơi hai người hoặc đấu máy, chọn đi trước hay sau. |
 | Downwell | Normal tăng tốc và Endless giữ tốc độ. |
 | FreeCell | Ba độ khó dựa trên tỉ lệ cặp bài có lá nhỏ bị lá lớn đè trong mỗi cột. Easy 0–25%, Medium 25–75%, Hard 75–100%. Nếu không đạt sau 256 lần xáo, dùng thứ tự dễ hoặc khó nhất cho nhóm bài đó. Có thể tải lại ván gần nhất. Bốn kiểu bài trong Unity được chọn miễn phí. |
@@ -36,7 +36,7 @@
 | Memory Keys | 4, 6 hoặc 8 phím. Chuỗi bắt đầu với bốn lượt sáng và dài thêm sau mỗi lượt đúng. |
 | Minesweeper | Bàn 13 cột. Normal dùng 13, 18 hoặc 23 hàng. Thử thách cho chỉnh hàng, mìn và thời gian. |
 | Paddle Duel | Ba mức máy, chọn bên hoặc chơi hai người. Trận kết thúc ở 5 điểm. |
-| Quick 100 | Normal 20, 100 hoặc 200 bóng. Challenge 10–400 bóng, 00:00–10:00. Có thể bật gợi ý ở màn chọn hoặc khi tạm dừng. |
+| Quick 100 | Normal 20, 100 hoặc 200 bóng. Challenge 10–400 bóng, 00:00–10:00. APK có tùy chọn gợi ý ở màn chọn hoặc khi tạm dừng. Trong Unity, nhấn Hint khi chơi để dùng 1 vé cho mỗi lần gợi ý. |
 | Schulte Table | Bảng từ 3 × 3 đến 9 × 9. |
 | Snake | Bàn 17 × 27, nhịp đo trên giả lập TapTap khoảng 317, 233 hoặc 167 ms mỗi ô. |
 | Spider Solitaire | 1, 2 hoặc 4 chất tùy độ khó. |

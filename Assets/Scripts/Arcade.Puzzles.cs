@@ -291,7 +291,7 @@ namespace PocketArcade
             var setup = levelSets[current][0].Copy();
             setup.columns = setup.rows = Mathf.Clamp(PlayerPrefs.GetInt("slide.size",3),3,9);
             setup.challenge = PlayerPrefs.GetInt("slide.challenge")==1;
-            setup.content = Mathf.Clamp(PlayerPrefs.GetInt("slide.pattern"),0,SlidePatterns.Length-1);
+            setup.content = SelectedSkin("slide.pattern",SlidePatterns.Length);
             var checks = new Image[SlidePatterns.Length];
             var toggle = BeatBox(panel,"Challenge",306,161,158,66,BeatCyan);
             var mark = Art(toggle.transform,"UI/checkbox_off_l_48");
@@ -335,11 +335,16 @@ namespace PocketArcade
                         BeatText(tile.transform,(k+1).ToString(),0,0,70,70,35);
                     }
                 }
-                else Stretch(Art(item.transform,"Beat/"+SlidePatterns[i]).rectTransform);
+                Image preview=null;
+                if (i>0)
+                {
+                    preview=Art(item.transform,"Beat/"+SlidePatterns[i]);
+                    Stretch(preview.rectTransform);
+                }
                 var badge=BeatBox(item.transform,"Check",151,6,42,42,new Color(0,0,0,.55f));
                 checks[i]=Art(badge.transform,"UI/checkbox_off_l_48");
                 BeatPlace(checks[i].rectTransform,4,4,34,34);
-                BeatClick(item,()=>{setup.content=option; Refresh();});
+                SkinChoice(item,preview,option,"Pattern "+option,"slide.pattern",()=>{setup.content=option; Refresh();});
             }
             Refresh();
             FadeIn(panel);

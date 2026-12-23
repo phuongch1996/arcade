@@ -180,18 +180,5 @@ namespace PocketArcade
             gomokuStrike.localScale=new Vector3(0,1,1);
             gomokuStrike.gameObject.SetActive(true);
         }
-
-        private void BuildGomokuResult()
-        {
-            undoButton.gameObject.SetActive(false);
-            controls.gameObject.SetActive(false);
-            gameToolbar.SetAsLastSibling();
-            Label(resultPanel,GomokuOutcome(),50,66,DinoInk);
-            if (gomokuWinner==0) return;
-            Size(Element("Winner space",resultPanel),-1,104);
-            var stone=Art(resultPanel,"Pocket/Stone");
-            Size(stone.rectTransform,-1,160);
-            stone.color=gomokuWinner==1?DotRed:DotYellow;
-        }
     }
 }

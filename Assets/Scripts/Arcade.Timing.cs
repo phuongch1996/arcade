@@ -43,7 +43,7 @@ namespace PocketArcade
         private AudioClip beatClip;
         private double beatStart, beatPausedAt;
         private int beatCountdown;
-        private int beatNext, beatHits, beatCombo, beatBest, beatTotal;
+        private int beatNext, beatHits, beatPerfect, beatCombo, beatBest, beatTotal;
         private bool beatPlaying, beatPaused;
         private int rhythmDifficulty;
 
@@ -96,7 +96,7 @@ namespace PocketArcade
             SetGameStatus("0","Best "+PlayerPrefs.GetInt(LevelScoreKey()));
             BuildBeatCube();
             beatNotes.Clear();
-            beatNext = beatHits = beatCombo = beatBest = 0;
+            beatNext = beatHits = beatPerfect = beatCombo = beatBest = 0;
             var track = levelBook.rhythmTracks[level.content];
             // Each chart slot is an eighth note from the same score as the audio.
             // Easy plays half notes, Medium the pulse, Hard all accents.
@@ -238,6 +238,7 @@ namespace PocketArcade
             beatComboLabel.text="x"+beatCombo;
             beatLastHit=now;
             BurstBeat(lane,true,error<.095f);
+            if (error < .095f) beatPerfect++;
             beatHits++;
             beatBest = Math.Max(beatBest, beatCombo);
             ResolveBeat(note);
@@ -264,7 +265,8 @@ namespace PocketArcade
         private Image spinTime;
         private RectTransform spinTargetArc;
         private Text dialScore;
-        private float spinStop;
+        private float spinStop, spinElapsed;
+        private const float SpinSecondsToDoubleSpeed = 40f;
         private float SpinLimit => level.endless ? level.seconds : Mathf.Max(.1f,level.seconds*Mathf.Pow(.99f,spinHits));
 
         private void StartSpin()
@@ -273,6 +275,7 @@ namespace PocketArcade
             gameStatusPanel.gameObject.SetActive(false);
             spinTime=RoundTimer();
             spinHits=0;
+            spinElapsed=0;
             spinStop=0;
             timeLeft=SpinLimit;
             wheelAngle=270;
@@ -312,7 +315,10 @@ namespace PocketArcade
                 return;
             }
             timeLeft-=dt;
-            wheelAngle=Mathf.Repeat(wheelAngle+dt*(level.speed+(level.endless?0:spinHits*5.729578f)),360);
+            // Sample the midpoint of the frame so the ramp is consistent across refresh rates.
+            float multiplier = 1f + Mathf.Min(2f, (spinElapsed + dt * .5f) / SpinSecondsToDoubleSpeed);
+            spinElapsed += dt;
+            wheelAngle = Mathf.Repeat(wheelAngle + level.speed * multiplier * dt, 360f);
             DrawSpin();
             if(timeLeft<=0) spinStop=.35f;
         }

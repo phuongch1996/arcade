@@ -34,44 +34,46 @@ namespace PocketArcade
             body.gameObject.SetActive(false);
             screenBackdrop.color=spider ? Color.black : new Color32(14,14,14,255);
             StyleSolitaireToolbar();
-            var preview=Element(title+" preview",page);
-            preview.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
-            preview.anchorMin=preview.anchorMax=preview.pivot=new Vector2(.5f,1);
-            preview.anchoredPosition=Vector2.down*115;
-            preview.sizeDelta=new Vector2(720,437);
-            preview.gameObject.AddComponent<CanvasGroup>().alpha=klondike ? .25f : .37f;
-            if (klondike || spider)
+            bool wide=PlayingFreeCell || spider;
+            if (!wide)
             {
-                if (spider) SpiderStats(preview,true);
-                else
-                {
-                    KlondikeSlots(preview);
-                    var hud=Element("Score preview",toolbarCenter);
-                    Stretch(hud);
-                    hud.gameObject.AddComponent<CanvasGroup>().alpha=.4f;
-                    BeatText(hud,"0",6,0,106,72,55,TextAnchor.MiddleLeft);
-                    BeatText(hud,"00:00",123,0,160,39,33,TextAnchor.MiddleLeft);
-                    BeatText(hud,"Best 0",123,39,200,33,24,TextAnchor.MiddleLeft);
-                }
+                var preview=Element(title+" preview",page);
+                preview.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+                preview.anchorMin=preview.anchorMax=preview.pivot=new Vector2(.5f,1);
+                preview.anchoredPosition=Vector2.down*115;
+                preview.sizeDelta=new Vector2(720,437);
+                preview.gameObject.AddComponent<CanvasGroup>().alpha=.25f;
+                KlondikeSlots(preview);
+                var hud=Element("Score preview",toolbarCenter);
+                Stretch(hud);
+                hud.gameObject.AddComponent<CanvasGroup>().alpha=.4f;
+                BeatText(hud,"0",6,0,106,72,55,TextAnchor.MiddleLeft);
+                BeatText(hud,"00:00",123,0,160,39,33,TextAnchor.MiddleLeft);
+                BeatText(hud,"Best 0",123,39,200,33,24,TextAnchor.MiddleLeft);
                 for (int i=0;i<2;i++)
                 {
-                    var sample=BeatBox(preview,"Support",552,5+i*88,136,66,spider ? SpiderTeal : BeatCyan);
-                    BeatPlace(Art(sample.transform,"UI/ticket_48").rectTransform,8,13,40,40);
-                    BeatText(sample.transform,i==0?"Undo":"Hint",48,0,84,66,30);
+                    var sample=BeatBox(preview,"Support",552,5+i*88,136,66,BeatCyan);
+                    BeatPlace(Art(sample.transform,"UI/ticket_48").rectTransform,8,16,34,34);
+                    BeatText(sample.transform,i==0?"Undo":HintLabel,48,0,84,66,i==0?30:24);
                 }
             }
-            else for(int slot=8;slot<16;slot++) FreePlaceholder(preview,slot);
-            var panel=BeatBox(page,title+" options",0,0,480,768,DotBackground).rectTransform;
+            var panel=BeatBox(page,title+" options",0,0,wide?944:480,wide?428:768,DotBackground).rectTransform;
             panel.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
             panel.anchorMin=panel.anchorMax=panel.pivot=Vector2.one*.5f;
             panel.anchoredPosition=Vector2.zero;
             cardTable=panel;
-            BeatText(panel,title,12,4,456,64,38);
+            BeatText(panel,title,12,wide?16:4,456,64,38);
             var saved=PlayingFreeCell ? ReadFreeRound() : null;
             var spSaved=spider ? ReadSpiderRound() : null;
             var klSaved=klondike ? ReadKlondikeRound() : null;
             int choice=spSaved?.difficulty ?? saved?.difficulty ?? klSaved?.difficulty ?? Mathf.Clamp(PlayerPrefs.GetInt(pref+".mode"),0,2);
-            var difficulty=BeatRange(panel,"Difficulty",88,340,0,2,choice,n=>choice=n);
+            var rangeParent=panel;
+            if(wide)
+            {
+                rangeParent=Element("Mode",panel);
+                BeatPlace(rangeParent,458,14,480,70);
+            }
+            var difficulty=BeatRange(rangeParent,"Difficulty",wide?0:88,340,0,2,choice,n=>choice=n);
             if (spider)
             {
                 difficulty.GetComponent<Image>().color=SpiderBlue;
@@ -80,7 +82,7 @@ namespace PocketArcade
                 fill.SetAsFirstSibling();
                 difficulty.fillRect=fill;
             }
-            freeSkin=Mathf.Clamp(PlayerPrefs.GetInt(pref+".style"),0,3);
+            freeSkin=SelectedSkin(pref+".style",4);
             var names=new[]{"Fox","Bloom","Kitten","Crystal"};
             var checks=new Image[4];
             void SelectStyle(int selected)
@@ -96,18 +98,23 @@ namespace PocketArcade
             for (int i=0;i<4;i++)
             {
                 int index=i;
-                var tile=BeatBox(panel,names[i],16+i%2*228,170+i/2*228,220,220,FreeGrey);
-                BeatClick(tile,()=>SelectStyle(index));
+                var tile=BeatBox(panel,names[i],16+(wide?i:i%2)*228,wide?100:170+i/2*228,220,220,FreeGrey);
+                Image previewCard;
                 if(spider)
                 {
-                    var back=SpiderImage(tile.transform,52+i);
-                    BeatPlace(back.rectTransform,56,6,108,162);
+                    previewCard=SpiderImage(tile.transform,52+i);
+                    BeatPlace(previewCard.rectTransform,56,6,108,162);
                 }
-                else BeatPlace(Art(tile.transform,FreeArt+"Back"+i).rectTransform,20,7,180,160);
+                else
+                {
+                    previewCard=Art(tile.transform,FreeArt+"Back"+i);
+                    BeatPlace(previewCard.rectTransform,20,7,180,160);
+                }
                 var strip=BeatBox(tile.transform,"Name",4,174,212,42,new Color(0,0,0,.38f));
                 BeatText(strip.transform,names[i],5,0,196,42,25,TextAnchor.MiddleRight);
                 checks[i]=Art(tile.transform,"UI/checkbox_off_l_48");
                 BeatPlace(checks[i].rectTransform,164,10,46,46);
+                SkinChoice(tile,previewCard,index,names[i],pref+".style",()=>SelectStyle(index));
             }
             SelectStyle(freeSkin);
             void StartRound(bool resume)
@@ -122,7 +129,7 @@ namespace PocketArcade
             }
             Button ActionAt(string caption,Action action)
             {
-                var face=SetupAction(panel,680,68,32,caption,paired:true);
+                var face=SetupAction(panel,wide?340:680,68,32,caption,paired:true);
                 if(spider) face.color=SpiderTeal;
                 var shadow=face.gameObject.AddComponent<Shadow>();
                 shadow.effectColor=new Color32(10,98,148,255);
@@ -134,9 +141,13 @@ namespace PocketArcade
             if(spider && !resumeButton.interactable)
                 resumeButton.gameObject.AddComponent<CanvasGroup>().alpha=.54f;
             ActionAt("Start",()=>StartRound(false));
-            if(spider) FitSpider(); else FitFreeTable();
+            FitFreeTable();
             FadeIn(panel);
         }
+
+        private const float FreeTableWidth = 1120;
+        private const float FreeTableTop = 108;
+        private const float FreeColumnTop = 8;
 
         private void FitFreeTable()
         {
@@ -144,17 +155,27 @@ namespace PocketArcade
             float available=page.rect.height-page.GetComponent<VerticalLayoutGroup>().padding.bottom;
             if (level==null)
             {
+                if (PlayingFreeCell || PlayingSpider)
+                {
+                    float space=available-FreeTableTop;
+                    float fit=Mathf.Min((page.rect.width-40)/cardTable.sizeDelta.x,(space-12)/cardTable.sizeDelta.y);
+                    cardTable.localScale=Vector3.one*Mathf.Clamp(fit,.1f,1.25f);
+                    cardTable.anchoredPosition=Vector2.up*((page.rect.height-available-FreeTableTop)*.5f);
+                    return;
+                }
                 float factor=Mathf.Min(1,Mathf.Min(page.rect.width/500,(available-138)/768));
                 cardTable.localScale=Vector3.one*Mathf.Max(.1f,factor);
                 cardTable.anchoredPosition=Vector2.down*Mathf.Min(0,available-page.rect.height*.5f-394*factor);
                 return;
             }
-            float scale=Mathf.Max(.1f,Mathf.Min(page.rect.width/720,(available-115)/805));
+            float room=Mathf.Max(1,available-FreeTableTop);
+            float scale=Mathf.Max(.1f,Mathf.Min((page.rect.width-32)/FreeTableWidth,room/390));
             cardTable.localScale=Vector3.one*scale;
-            float height=(available-115)/scale;
+            cardTable.anchoredPosition=Vector2.down*FreeTableTop;
+            float height=room/scale;
             if (!Mathf.Approximately(cardTable.sizeDelta.y,height))
             {
-                cardTable.sizeDelta=new Vector2(720,height);
+                cardTable.sizeDelta=new Vector2(FreeTableWidth,height);
                 if (!freeHolding && freeViews[0]?.face!=null && freeViews[0].face.transform.parent==cardTable)
                     RenderFreeCards(false);
             }
@@ -163,9 +184,10 @@ namespace PocketArcade
         private static int FreeSlot(int suit) => suit switch { 3=>0, 2=>1, 0=>2, _=>3 };
         private static Vector2 FreePosition(int pile,int row=0,float step=36)
         {
-            if (pile>=12) return new Vector2(5+90*FreeSlot(pile-12),-157);
-            if (pile>=8) return new Vector2(5+90*(pile-8),-297);
-            return new Vector2(5+90*pile,-437-step*row);
+            // The same coordinates drive drawing, selection and drop detection.
+            if (pile<8) return new Vector2(205+90*pile,-FreeColumnTop-step*row);
+            int slot=pile>=12 ? FreeSlot(pile-12) : pile-8;
+            return new Vector2((pile>=12 ? 940 : 10)+90*(slot%2),-44-130*(slot/2));
         }
 
         private void FreePlaceholder(RectTransform parent,int slot)
@@ -186,6 +208,8 @@ namespace PocketArcade
         {
             BuildSolitaireTable(UndoFreeMove,HintFreeMove);
             FitFreeTable();
+            BeatText(cardTable,"Free cells",10,0,170,40,25);
+            BeatText(cardTable,"Foundations",940,0,170,40,25);
             for(int slot=0;slot<16;slot++) FreePlaceholder(cardTable,slot);
             BuildSolitaireFaces(80,120);
         }
@@ -200,28 +224,26 @@ namespace PocketArcade
             cardTable.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
             cardTable.anchorMin=cardTable.anchorMax=cardTable.pivot=new Vector2(.5f,1);
             cardTable.anchoredPosition=Vector2.down*115;
-            if (PlayingSpider) SpiderStats(cardTable,false);
-            else
-            {
-                freeScore=BeatText(toolbarCenter,"",6,0,106,72,55,TextAnchor.MiddleLeft);
-                freeClock=BeatText(toolbarCenter,"",123,0,160,39,33,TextAnchor.MiddleLeft);
-                BeatText(toolbarCenter,"Best "+PlayerPrefs.GetInt(LevelScoreKey()),123,39,200,33,24,TextAnchor.MiddleLeft);
-            }
+            freeScore=BeatText(toolbarCenter,"",6,0,106,72,55,TextAnchor.MiddleLeft);
+            freeClock=BeatText(toolbarCenter,"",123,0,160,39,33,TextAnchor.MiddleLeft);
+            BeatText(toolbarCenter,"Best "+PlayerPrefs.GetInt(LevelScoreKey()),123,39,200,33,24,TextAnchor.MiddleLeft);
             freeHolding=false;
             freeTween=freeNoticeUntil=freeHintUntil=0;
             Button Support(string caption,int top,Action action)
             {
                 var btn=Button(cardTable,caption,action,SkyTheme,30,icon:"UI/ticket_48");
-                BeatPlace((RectTransform)btn.transform,552,top,136,66);
+                if (PlayingFreeCell) BeatPlace((RectTransform)btn.transform,caption=="Undo" ? 10 : 940,312,170,66);
+                else if (PlayingSpider) BeatPlace((RectTransform)btn.transform,5,caption=="Undo" ? 190 : 268,130,62);
+                else BeatPlace((RectTransform)btn.transform,552,top,136,66);
                 DotActionStyle(btn);
                 var icon=(RectTransform)btn.transform.Find("Button icon");
-                icon.sizeDelta=Vector2.one*40;
-                icon.anchoredPosition=new Vector2(8,0);
+                icon.sizeDelta=Vector2.one*34;
+                icon.anchoredPosition=new Vector2(7,0);
                 return btn;
             }
             undoButton=Support("Undo",5,undo);
-            freeHint=Support("Hint",93,hint);
-            freeNotice=PlayingSpider ? BeatText(cardTable,"",48,302,624,58,26) :
+            freeHint=Support(HintLabel,93,hint);
+            freeNotice=PlayingFreeCell || PlayingSpider ? BeatText(toolbarCenter,"",335,0,430,72,25) :
                 BeatText(cardTable,"",12,36,515,90,26,TextAnchor.MiddleLeft);
             freeNotice.raycastTarget=false;
         }
@@ -260,7 +282,7 @@ namespace PocketArcade
         private Vector2 TablePoint(Vector2 screen)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle(cardTable,screen,canvas.worldCamera,out var p);
-            return p+Vector2.right*360;
+            return p-Vector2.right*cardTable.rect.xMin;
         }
 
         private void RenderFreeCards(bool animate,float duration=.18f)
@@ -293,7 +315,7 @@ namespace PocketArcade
             for(int col=0;col<8;col++)
             {
                 var cards=cardColumns[col];
-                float step=Mathf.Min(36,(cardTable.rect.height-560)/Mathf.Max(1,cards.Count-1));
+                float step=Mathf.Min(44,(cardTable.rect.height-FreeColumnTop-126)/Mathf.Max(1,cards.Count-1));
                 freeSteps[col]=step;
                 for(int i=0;i<cards.Count;i++)
                     Place(cards[i].Value,FreePosition(col,i,step),IsCardRun(cards,i));
@@ -319,9 +341,9 @@ namespace PocketArcade
 
         private void HintFreeMove()
         {
-            if (ended || freeHolding || freeTween>0 || freeCollecting || freeCheckEnd) return;
+            if (ended || GameplayPaused || freeHolding || freeTween>0 || freeCollecting || freeCheckEnd || freeHintUntil>gameplayTime) return;
             if (!FindFreeHint()) { FreeMessage("No available move"); return; }
-            if (SpendSupportTicket(false))
+            if (SpendHintTicket())
             {
                 RenderFreeCards(false);
                 ForFreeSelection(view=>view.face.color=BeatBlue);
@@ -404,7 +426,7 @@ namespace PocketArcade
             AdvanceFreeTime(Time.unscaledDeltaTime);
             if (ended || freeTween>0 || freeCollecting || freeCheckEnd) return;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(cardTable,Input.mousePosition,canvas.worldCamera,out var p)) return;
-            p.x+=360;
+            p.x-=cardTable.rect.xMin;
             if (Input.GetMouseButtonDown(0)) StartFreeDrag(p);
             if (!freeHolding) return;
             if (Input.GetMouseButtonUp(0)) { ReleaseFreeDrag(p); return; }
