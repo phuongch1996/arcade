@@ -120,9 +120,18 @@ namespace PocketArcade
                 if (returning)
                 {
                     Home();
-                    centerLibraryRow = libraryCover != null;
+                    // Keep the first two rows in their normal Home position. Only
+                    // games after the first six use the return-to-center animation.
+                    int selectedIndex = libraryCover == null || libraryCover.parent == null
+                        ? int.MaxValue : libraryCover.parent.GetSiblingIndex();
+                    centerLibraryRow = selectedIndex >= 6;
                     Canvas.ForceUpdateCanvases();
-                    CenterLibraryRow(true);
+                    if (centerLibraryRow) CenterLibraryRow(true);
+                    else
+                    {
+                        libraryScroll.StopMovement();
+                        libraryScroll.verticalNormalizedPosition = 1;
+                    }
                 }
                 else StartGame(librarySelection);
                 travelShade.transform.SetAsLastSibling();

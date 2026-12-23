@@ -8,7 +8,7 @@ namespace PocketArcade
     {
         private PouchStore store;
         private Button noAdsIcon, bundleButton, goldButton;
-#if UNITY_IOS
+#if UNITY_IOS || UNITY_EDITOR
         private Button offerRestore;
 #endif
         private RectTransform offers;
@@ -89,7 +89,7 @@ namespace PocketArcade
             goldButton = AddOffer(panel, PouchStore.Gold, "BonusGold", "1,000 Gold", "Buy as often as you like", LimeTheme);
             offerStatus = Label(panel, "", 23, 50, Ink);
             FitShopText(offerStatus);
-#if UNITY_IOS
+#if UNITY_IOS || UNITY_EDITOR
             offerRestore = Button(Row(panel, 66), "Restore Purchases", RestorePurchases, SkyTheme, 25, icon: "UI/redo_48");
 #endif
             RefreshOffers();
@@ -117,7 +117,7 @@ namespace PocketArcade
         private void RefreshOffers()
         {
             if (noAdsIcon != null) noAdsIcon.gameObject.SetActive(Online && HasAutomaticAds);
-#if UNITY_IOS
+#if UNITY_IOS || UNITY_EDITOR
             RefreshRestoreControls();
             if (offerRestore != null) offerRestore.interactable = Online && store?.Ready == true;
 #endif

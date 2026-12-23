@@ -46,7 +46,7 @@ namespace PocketArcade
                 SaveSetting(VibrationKey, enabled);
                 if (enabled) PlayVibration();
             });
-#if UNITY_IOS
+#if UNITY_IOS || UNITY_EDITOR
             restoreButton = Button(Row(panel, 66), "Restore Purchases", RestorePurchases, GrapeTheme, 25, icon: "UI/redo_48");
             restoreFeedback = Label(panel, "", 20, 46, Muted);
             RefreshRestoreControls();
@@ -109,7 +109,7 @@ namespace PocketArcade
 #endif
         }
 
-#if UNITY_IOS
+#if UNITY_IOS || UNITY_EDITOR
         private Button restoreButton;
         private Text restoreFeedback;
         private void RefreshRestoreControls()

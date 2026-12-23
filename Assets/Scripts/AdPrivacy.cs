@@ -14,6 +14,7 @@ namespace PocketArcade
 #if !UNITY_EDITOR
         private bool formPending;
 #endif
+        private bool trackingPending;
         private double retryAt;
         internal bool InForm { get; private set; }
         internal bool Ready => !disposed && allowed && initialized && !InForm;
@@ -75,16 +76,36 @@ namespace PocketArcade
                 allowed = ConsentInformation.CanRequestAds();
                 if (error != null) Debug.LogWarning("Ad privacy update: " + error.Message);
 #endif
-                if (!allowed || initialized || initializing) return;
-                initializing = true;
-                MobileAds.SetiOSAppPauseOnBackground(true);
-                MobileAds.Initialize(status => OnMain(() =>
-                {
-                    initializing = false;
-                    initialized = status != null;
-                }));
+                if (!allowed || initialized || initializing || trackingPending) return;
+                RequestTrackingThenInitialize();
             }
             catch (Exception e) { Failed(e); }
+        }
+
+        private void RequestTrackingThenInitialize()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            trackingPending = true;
+            IosTrackingAuthorization.Request(status => OnMain(() =>
+            {
+                trackingPending = false;
+                InitializeAds();
+            }));
+#else
+            InitializeAds();
+#endif
+        }
+
+        private void InitializeAds()
+        {
+            if (disposed || initialized || initializing) return;
+            initializing = true;
+            MobileAds.SetiOSAppPauseOnBackground(true);
+            MobileAds.Initialize(status => OnMain(() =>
+            {
+                initializing = false;
+                initialized = status != null;
+            }));
         }
 
         private void Failed(Exception error)
